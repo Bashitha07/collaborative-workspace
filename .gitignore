@@ -1,0 +1,116 @@
+# =============================================================================
+# GLOBAL GITIGNORE FOR COLLABORATIVE WORKSPACE PLATFORM (MONOREPO)
+# =============================================================================
+
+# =============================================================================
+# 1. SYSTEM & IDE DEFAULTS
+# =============================================================================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.workspace
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.iml
+.iws
+.iml
+*.log
+
+# =============================================================================
+# 2. ENVIRONMENT VARIABLES & SECRETS (CRITICAL - NEVER COMMIT)
+# =============================================================================
+.env
+.env.local
+.env.*.local
+.env.production.local
+.env.development.local
+.env.test.local
+backend/src/main/resources/application-local.properties
+backend/src/main/resources/application-prod.properties
+database/secrets.sql
+database/dump.sql
+
+# =============================================================================
+# 3. JAVA 21 / MAVEN BACKEND BUILD ARTIFACTS
+# =============================================================================
+backend/target/
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+backend/*.jar
+backend/*.war
+backend/*.ear
+backend/.metadata/
+backend/.classpath
+backend/.project
+backend/.settings/
+backend/.factorypath
+backend/.apt_generated/
+backend/.apt_generated_test/
+backend/.gradle/
+backend/build/
+
+# =============================================================================
+# 4. REACT / NODE FRONTEND BUILD ARTIFACTS & DEPENDENCIES
+# =============================================================================
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.npm/
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/.pnpm-debug.log*
+frontend/out/
+frontend/.next/
+frontend/.vite/
+frontend/coverage/
+
+# =============================================================================
+# 5. DATABASE BACKUPS & DUMPS (LARGE FILES)
+# =============================================================================
+database/*.dump
+database/*.sql.bak
+database/*.backup
+
+# =============================================================================
+# 6. OS-SPECIFIC FILES
+# =============================================================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+desktop.ini
+
+# =============================================================================
+# 7. IDE TEMPORARY FILES
+# =============================================================================
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.jks
+*.keystore
+
+# =============================================================================
+# 8. COMMONLY IGNORED PATTERNS
+# =============================================================================
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.tar.gz
+.cache/
+.eslintcache
+.stylelintcache
