@@ -322,16 +322,4 @@ npm test
 
 ## 📄 License
 
-This project is provided as-is for educational and portfolio purposes.
-
-## 📞 Support
-
-For issues or questions:
-- **Supabase Docs**: [supabase.com/docs](https://supabase.com/docs)
-- **Spring Boot Docs**: [spring.io/projects/spring-boot](https://spring.io/projects/spring-boot)
-- **React Docs**: [react.dev](https://react.dev)
-- **Vite Docs**: [vitejs.dev](https://vitejs.dev)
-
----
-
-**Built with ❤️ as a production-grade portfolio project showcasing full-stack development best practices.**
+MIT License. Copyright (c) 2026 Bashitha07. See [LICENSE](LICENSE) for the full text.
