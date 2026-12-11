@@ -1,26 +1,19 @@
-// src/hooks/useWorkspaces.ts
+// src/hooks/useWorkspaces.js
 // =============================================================================
 // useWorkspaces — data-fetching hook for workspace list
 // =============================================================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { workspaceApi, Workspace } from '../services/api';
-
-interface UseWorkspacesResult {
-  workspaces: Workspace[];
-  loading: boolean;
-  error: string | null;
-  refetch: () => void;
-}
+import { workspaceApi } from '../services/api.js';
 
 /**
  * Fetches all workspaces for the current user and exposes loading/error state.
  * Re-fetching is triggered by calling the returned `refetch` function.
  */
-export function useWorkspaces(): UseWorkspacesResult {
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+export function useWorkspaces() {
+  const [workspaces, setWorkspaces] = useState([]);
   const [loading, setLoading]       = useState(true);
-  const [error, setError]           = useState<string | null>(null);
+  const [error, setError]           = useState(null);
 
   const fetchWorkspaces = useCallback(async () => {
     setLoading(true);

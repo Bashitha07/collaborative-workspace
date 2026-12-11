@@ -1,48 +1,22 @@
-// src/context/AuthContext.tsx
+// src/context/AuthContext.jsx
 // =============================================================================
 // AUTH CONTEXT
 // Wraps the entire app and exposes the current Supabase session + user object
 // to any component via the useAuth() hook, eliminating prop-drilling.
 // =============================================================================
 
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  ReactNode,
-} from 'react';
-import { Session, User, AuthError } from '@supabase/supabase-js';
-import { supabase } from '../supabaseClient';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '../supabaseClient.js';
 
-// =============================================================================
-// CONTEXT SHAPE
-// =============================================================================
-
-interface AuthContextValue {
-  /** The active Supabase session, or null if not signed in */
-  session: Session | null;
-  /** The authenticated user object extracted from the session */
-  user: User | null;
-  /** True while the initial session is being loaded from storage */
-  loading: boolean;
-  /** Sign in with email + password */
-  signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
-  /** Register a new account */
-  signUp: (email: string, password: string, displayName: string) => Promise<{ error: AuthError | null }>;
-  /** Sign out and clear the local session */
-  signOut: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const AuthContext = createContext(undefined);
 
 // =============================================================================
 // PROVIDER COMPONENT
 // =============================================================================
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading]  = useState(true);
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // Load the persisted session on first mount.
@@ -65,12 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email, password) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error };
   };
 
-  const signUp = async (email: string, password: string, displayName: string) => {
+  const signUp = async (email, password, displayName) => {
     const { error } = await supabase.auth.signUp({
       email,
       password,
@@ -87,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   };
 
-  const value: AuthContextValue = {
+  const value = {
     session,
     user: session?.user ?? null,
     loading,
@@ -111,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  * useAuth — consume the AuthContext from any component.
  * Throws if used outside of <AuthProvider>.
  */
-export function useAuth(): AuthContextValue {
+export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) {
     throw new Error('useAuth must be used within an <AuthProvider>');

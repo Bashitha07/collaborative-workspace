@@ -1,25 +1,21 @@
-// src/components/auth/LoginForm.tsx
-import React, { useState, FormEvent } from 'react';
-import { useAuth } from '../../context/AuthContext';
-
-interface LoginFormProps {
-  onSuccess?: () => void;
-}
+// src/components/auth/LoginForm.jsx
+import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
  * LoginForm — handles email/password sign-in via Supabase Auth.
  * On success, the AuthContext updates its session state, which causes
  * any route guards in the parent tree to redirect to the dashboard.
  */
-export function LoginForm({ onSuccess }: LoginFormProps) {
+export function LoginForm({ onSuccess }) {
   const { signIn } = useAuth();
 
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError]       = useState<string | null>(null);
+  const [error, setError]       = useState(null);
   const [loading, setLoading]   = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
@@ -28,8 +24,8 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
     if (authError) {
       setError(authError.message);
-    } else {
-      onSuccess?.();
+    } else if (onSuccess) {
+      onSuccess();
     }
 
     setLoading(false);
@@ -72,7 +68,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const styles = {
   form: {
     display: 'flex', flexDirection: 'column', gap: '1rem',
     maxWidth: '360px', margin: '0 auto', padding: '2rem',

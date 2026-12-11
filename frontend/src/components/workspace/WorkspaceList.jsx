@@ -1,7 +1,7 @@
-// src/components/workspace/WorkspaceList.tsx
+// src/components/workspace/WorkspaceList.jsx
 import React from 'react';
-import { useWorkspaces } from '../../hooks/useWorkspaces';
-import { useAuth } from '../../context/AuthContext';
+import { useWorkspaces } from '../../hooks/useWorkspaces.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
  * WorkspaceList — displays all workspaces the signed-in user belongs to.
@@ -11,7 +11,7 @@ import { useAuth } from '../../context/AuthContext';
  *   3. Java validates the JWT, returns workspaces filtered by RLS
  */
 export function WorkspaceList() {
-  const { user, signOut }             = useAuth();
+  const { user, signOut } = useAuth();
   const { workspaces, loading, error, refetch } = useWorkspaces();
 
   if (loading) return <p style={styles.loading}>Loading workspaces…</p>;
@@ -51,7 +51,7 @@ export function WorkspaceList() {
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const styles = {
   container:  { maxWidth: '1100px', margin: '0 auto', padding: '2rem' },
   header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' },
   title:      { margin: 0, fontSize: '1.75rem', fontWeight: 700 },

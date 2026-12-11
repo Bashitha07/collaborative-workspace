@@ -1,4 +1,4 @@
-// src/services/api.ts
+// src/services/api.js
 // =============================================================================
 // API SERVICE — authenticated HTTP client for the Java Spring Boot backend
 // =============================================================================
@@ -15,52 +15,12 @@
 // @AuthenticationPrincipal.
 // =============================================================================
 
-import { supabase } from '../supabaseClient';
+import { supabase } from '../supabaseClient.js';
 
 // Base URL of the Java Spring Boot server.
 // In development this points to localhost:8080/api.
 // Override with VITE_API_BASE_URL in production.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api';
-
-// =============================================================================
-// TYPES
-// =============================================================================
-
-export interface Workspace {
-  id: string;
-  name: string;
-  description: string | null;
-  ownerId: string;
-  createdAt: string;
-}
-
-export interface Board {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description: string | null;
-  createdAt: string;
-}
-
-export interface TaskList {
-  id: string;
-  boardId: string;
-  name: string;
-  position: number;
-  tasks: Task[];
-}
-
-export interface Task {
-  id: string;
-  listId: string;
-  title: string;
-  description: string | null;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-  position: number;
-  assigneeId: string | null;
-  dueDate: string | null;
-  isCompleted: boolean;
-}
 
 // =============================================================================
 // CORE FETCH HELPER
@@ -70,13 +30,10 @@ export interface Task {
  * Retrieves the current Supabase session and extracts the access_token,
  * then fires a fetch request with that token in the Authorization header.
  *
- * @throws {Error} if the user is not authenticated (no active session)
- * @throws {Error} if the HTTP response is not 2xx
+ * Throws if the user is not authenticated (no active session),
+ * or if the HTTP response is not 2xx.
  */
-async function authenticatedFetch<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+async function authenticatedFetch(path, options = {}) {
   // Retrieve the active session from Supabase's local storage cache.
   // This call is synchronous if the session is already cached, or
   // triggers a token refresh if the access_token is about to expire.
@@ -104,12 +61,12 @@ async function authenticatedFetch<T>(
     throw new Error(message);
   }
 
-  // Return void for 204 No Content responses
+  // Return undefined for 204 No Content responses
   if (response.status === 204) {
-    return undefined as unknown as T;
+    return undefined;
   }
 
-  return response.json() as Promise<T>;
+  return response.json();
 }
 
 // =============================================================================
@@ -119,29 +76,29 @@ async function authenticatedFetch<T>(
 export const workspaceApi = {
   /** Fetch all workspaces the current user is a member of */
   getAll: () =>
-    authenticatedFetch<Workspace[]>('/api/workspaces'),
+    authenticatedFetch('/api/workspaces'),
 
   /** Fetch a single workspace by ID */
-  getById: (id: string) =>
-    authenticatedFetch<Workspace>(`/api/workspaces/${id}`),
+  getById: (id) =>
+    authenticatedFetch(`/api/workspaces/${id}`),
 
   /** Create a new workspace */
-  create: (name: string, description?: string) =>
-    authenticatedFetch<Workspace>('/api/workspaces', {
+  create: (name, description) =>
+    authenticatedFetch('/api/workspaces', {
       method: 'POST',
       body: JSON.stringify({ name, description }),
     }),
 
   /** Rename or update workspace metadata */
-  update: (id: string, patch: Partial<Pick<Workspace, 'name' | 'description'>>) =>
-    authenticatedFetch<Workspace>(`/api/workspaces/${id}`, {
+  update: (id, patch) =>
+    authenticatedFetch(`/api/workspaces/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
 
   /** Permanently delete a workspace (ADMIN only) */
-  delete: (id: string) =>
-    authenticatedFetch<void>(`/api/workspaces/${id}`, { method: 'DELETE' }),
+  delete: (id) =>
+    authenticatedFetch(`/api/workspaces/${id}`, { method: 'DELETE' }),
 };
 
 // =============================================================================
@@ -149,14 +106,14 @@ export const workspaceApi = {
 // =============================================================================
 
 export const boardApi = {
-  getAllForWorkspace: (workspaceId: string) =>
-    authenticatedFetch<Board[]>(`/api/workspaces/${workspaceId}/boards`),
+  getAllForWorkspace: (workspaceId) =>
+    authenticatedFetch(`/api/workspaces/${workspaceId}/boards`),
 
-  getById: (boardId: string) =>
-    authenticatedFetch<Board>(`/api/boards/${boardId}`),
+  getById: (boardId) =>
+    authenticatedFetch(`/api/boards/${boardId}`),
 
-  create: (workspaceId: string, name: string, description?: string) =>
-    authenticatedFetch<Board>('/api/boards', {
+  create: (workspaceId, name, description) =>
+    authenticatedFetch('/api/boards', {
       method: 'POST',
       body: JSON.stringify({ workspaceId, name, description }),
     }),
@@ -168,24 +125,24 @@ export const boardApi = {
 
 export const taskApi = {
   /** Fetch all tasks in a list, ordered by position */
-  getAllForList: (listId: string) =>
-    authenticatedFetch<Task[]>(`/api/lists/${listId}/tasks`),
+  getAllForList: (listId) =>
+    authenticatedFetch(`/api/lists/${listId}/tasks`),
 
   /** Update task fields (title, priority, assignee, etc.) */
-  update: (taskId: string, patch: Partial<Omit<Task, 'id' | 'listId'>>) =>
-    authenticatedFetch<Task>(`/api/tasks/${taskId}`, {
+  update: (taskId, patch) =>
+    authenticatedFetch(`/api/tasks/${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
 
   /** Move a task to a different list or position (drag-and-drop) */
-  move: (taskId: string, targetListId: string, newPosition: number) =>
-    authenticatedFetch<Task>(`/api/tasks/${taskId}/move`, {
+  move: (taskId, targetListId, newPosition) =>
+    authenticatedFetch(`/api/tasks/${taskId}/move`, {
       method: 'POST',
       body: JSON.stringify({ targetListId, newPosition }),
     }),
 
   /** Delete a task (ADMIN only) */
-  delete: (taskId: string) =>
-    authenticatedFetch<void>(`/api/tasks/${taskId}`, { method: 'DELETE' }),
+  delete: (taskId) =>
+    authenticatedFetch(`/api/tasks/${taskId}`, { method: 'DELETE' }),
 };

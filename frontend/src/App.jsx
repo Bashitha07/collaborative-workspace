@@ -1,8 +1,8 @@
-// src/App.tsx
+// src/App.jsx
 import React from 'react';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { LoginForm } from './components/auth/LoginForm';
-import { WorkspaceList } from './components/workspace/WorkspaceList';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { LoginForm } from './components/auth/LoginForm.jsx';
+import { WorkspaceList } from './components/workspace/WorkspaceList.jsx';
 
 function AppInner() {
   const { session, loading } = useAuth();

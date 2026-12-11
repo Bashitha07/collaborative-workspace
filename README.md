@@ -1,6 +1,6 @@
 # Collaborative Workspace Platform
 
-A production-grade, multi-tenant collaboration platform for team project management and task organization. Built with modern distributed architecture principles: **React 18 + TypeScript + Vite** frontend, **Java 21 + Spring Boot 3.x** secure backend, and **Supabase PostgreSQL** with Row-Level Security (RLS).
+A production-grade, multi-tenant collaboration platform for team project management and task organization. Built with modern distributed architecture principles: **React 18 + JavaScript (JSX) + Vite** frontend, **Java 21 + Spring Boot 3.x** secure backend, and **Supabase PostgreSQL** with Row-Level Security (RLS).
 
 This is a complete Trello/Notion-inspired clone demonstrating:
 - Stateless JWT authentication via Supabase
@@ -13,7 +13,7 @@ This is a complete Trello/Notion-inspired clone demonstrating:
 
 ```
 ┌─────────────────────┐
-│   React Frontend    │  (Vite + TypeScript + Supabase Auth)
+│   React Frontend    │  (Vite + JavaScript + Supabase Auth)
 │  ├─ Auth Context    │
 │  ├─ Board/Task Mgmt │
 │  └─ API Interceptor │
@@ -70,32 +70,30 @@ workspace-platform/
 │   └── src/main/resources/
 │       └── application.properties    # Database & JWT configuration
 │
-└── frontend/                           # React 18 + TypeScript + Vite
+└── frontend/                           # React 18 + JavaScript + Vite
     ├── package.json                   # NPM dependencies
-    ├── vite.config.ts                 # Vite build configuration
-    ├── tsconfig.json                  # TypeScript configuration
+    ├── vite.config.js                 # Vite build configuration
     ├── index.html                     # Entry HTML
     ├── .env                           # Local environment variables (GITIGNORED)
     ├── .env.example                   # Template for environment setup
     └── src/
-        ├── main.tsx                   # React entry point
+        ├── main.jsx                   # React entry point
         ├── index.css                  # Global styles
-        ├── App.tsx                    # Root component
+        ├── App.jsx                    # Root component
         ├── components/
         │   ├── auth/
-        │   │   └── LoginForm.tsx
+        │   │   └── LoginForm.jsx
         │   ├── board/
-        │   │   └── KanbanBoard.tsx
+        │   │   └── KanbanBoard.jsx
         │   └── workspace/
-        │       └── WorkspaceList.tsx
+        │       └── WorkspaceList.jsx
         ├── hooks/
-        │   └── useWorkspaces.ts
+        │   └── useWorkspaces.js
         ├── services/
-        │   └── api.ts                 # Authenticated HTTP client + JWT interception
+        │   └── api.js                 # Authenticated HTTP client + JWT interception
         ├── context/
-        │   └── AuthContext.tsx
-        ├── types/
-        └── supabaseClient.ts          # Supabase singleton instance
+        │   └── AuthContext.jsx
+        └── supabaseClient.js          # Supabase singleton instance
 ```
 
 ## 🔐 Security Architecture
@@ -207,7 +205,7 @@ Browser                  Supabase Auth          Java API             PostgreSQL
 
 1. **Sign up** for a new account in the React app.
 2. Check that the Supabase Auth dashboard shows your new user.
-3. In the browser console, you should see the JWT token printed from `supabaseClient.ts`.
+3. In the browser console, you should see the JWT token printed from `supabaseClient.js`.
 4. Click **"Test Authenticated Endpoint"** or navigate to a protected route to verify that the Spring Boot backend receives and validates the token.
 
 ## 📚 API Endpoints

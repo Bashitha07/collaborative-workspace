@@ -1,4 +1,4 @@
-// src/supabaseClient.ts
+// src/supabaseClient.js
 // =============================================================================
 // SUPABASE CLIENT SINGLETON
 // =============================================================================
@@ -11,10 +11,10 @@
 // Vite. Variables must be prefixed with VITE_ to be included in the browser.
 // =============================================================================
 
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl  = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const supabaseUrl  = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseAnon) {
   throw new Error(
@@ -28,7 +28,7 @@ if (!supabaseUrl || !supabaseAnon) {
  * Use this for authentication, direct PostgREST queries,
  * and Realtime subscriptions.
  */
-export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnon, {
+export const supabase = createClient(supabaseUrl, supabaseAnon, {
   auth: {
     // Persist the session in localStorage so users stay signed in
     // across page refreshes.
