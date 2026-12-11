@@ -46,7 +46,8 @@ workspace-platform/
 │
 ├── database/
 │   ├── migrations/
-│   │   └── 001_initial_schema.sql     # Tables, enums, indexes
+│   │   ├── 001_initial_schema.sql     # Tables, enums, indexes
+│   │   └── 004_audit_log_workspace.sql # Audit workspace scope (existing databases)
 │   ├── rls/
 │   │   └── 002_rls_policies.sql       # Row-level security rules
 │   └── triggers/
@@ -150,6 +151,12 @@ Browser                  Supabase Auth          Java API             PostgreSQL
    - First: `database/migrations/001_initial_schema.sql`
    - Then: `database/rls/002_rls_policies.sql`
    - Finally: `database/triggers/003_audit_trigger.sql`
+
+   If your database already ran the three files above, it does not have the
+   audit workspace scope. Run this one more script to add it:
+   - `database/migrations/004_audit_log_workspace.sql`
+
+   It is safe to run again.
 
 ### 2️⃣ Backend Configuration
 

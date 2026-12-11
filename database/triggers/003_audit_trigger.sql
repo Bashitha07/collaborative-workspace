@@ -1,6 +1,8 @@
 -- =============================================================================
 -- COLLABORATIVE WORKSPACE PLATFORM — AUDIT LOG TRIGGER
 -- Migration: 003_audit_trigger.sql
+-- Existing databases: apply database/migrations/004_audit_log_workspace.sql,
+-- because 001-003 have already run there and will not run again.
 -- =============================================================================
 -- ARCHITECTURE NOTE:
 -- This trigger operates entirely within the PostgreSQL engine. It fires
@@ -24,6 +26,7 @@ DECLARE
     v_action      TEXT;
     v_old_data    JSONB;
     v_new_data    JSONB;
+    v_workspace_id UUID;
 BEGIN
     -- -------------------------------------------------------------------------
     -- Determine the acting user.
@@ -68,6 +71,32 @@ BEGIN
     END IF;
 
     -- -------------------------------------------------------------------------
+    -- Resolve the owning workspace NOW, at write time, and copy it onto the
+    -- audit row.
+    --
+    -- A read-time join cannot work: a DELETE removes the task, so
+    -- tasks → lists → boards has no start point. The copied value survives
+    -- that. A cascading list or board delete would remove the chain too, which
+    -- is why the delete-order triggers at the bottom of this file remove the
+    -- tasks first, while lists and boards still exist.
+    -- -------------------------------------------------------------------------
+    SELECT b.workspace_id INTO v_workspace_id
+    FROM public.lists l
+    JOIN public.boards b ON b.id = l.board_id
+    WHERE l.id = COALESCE(NEW.list_id, OLD.list_id);
+
+    -- -------------------------------------------------------------------------
+    -- A workspace delete cascades into boards, lists and tasks. The workspace
+    -- row is already gone when this trigger runs, so writing its id would break
+    -- the audit_logs.workspace_id foreign key and abort the delete. Guard the
+    -- copy: no workspace means no id, and no member remains to read the row.
+    -- -------------------------------------------------------------------------
+    IF v_workspace_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.workspaces w WHERE w.id = v_workspace_id) THEN
+        v_workspace_id := NULL;
+    END IF;
+
+    -- -------------------------------------------------------------------------
     -- Write the structured audit record.
     -- We use the primary key of the changed row as `record_id` so the entire
     -- history of any task can be retrieved with a simple WHERE record_id = ?
@@ -79,7 +108,8 @@ BEGIN
         old_data,
         new_data,
         changed_by,
-        changed_at
+        changed_at,
+        workspace_id
     )
     VALUES (
         TG_TABLE_NAME,                  -- 'tasks'
@@ -88,7 +118,8 @@ BEGIN
         v_old_data,
         v_new_data,
         v_changed_by,
-        NOW()
+        NOW(),
+        v_workspace_id
     );
 
     -- -------------------------------------------------------------------------
@@ -122,3 +153,66 @@ CREATE TRIGGER trg_audit_tasks
     ON public.tasks
     FOR EACH ROW
     EXECUTE FUNCTION public.log_task_changes();
+
+-- =============================================================================
+-- DELETE ORDER: remove tasks while their list and board still exist
+-- =============================================================================
+-- WHY THIS EXISTS
+-- log_task_changes() copies workspace_id onto each audit row by reading
+-- lists → boards. During a cascading list or board delete the parent rows are
+-- already removed when the task's AFTER DELETE trigger runs, so the lookup
+-- returns NULL and the audit row is written without a workspace. The row would
+-- then be invisible to every admin through audit_logs_select_admin.
+--
+-- A checked example (PostgreSQL 16): deleting a list cascaded into two tasks
+-- that had never been updated produced audit rows with workspace_id NULL,
+-- because lists was already empty when the trigger ran.
+--
+-- FIX: delete the children in a BEFORE DELETE trigger, while the parent row is
+-- still present. The task trigger then resolves lists → boards as usual. The
+-- foreign keys keep ON DELETE CASCADE as a safety net: they now find nothing
+-- left to delete.
+--
+-- Both functions are SECURITY DEFINER for the same reason as the audit trigger:
+-- they must work regardless of the caller's RLS grants. Permission to delete a
+-- list or board is still checked by its own RLS policy before this fires.
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION public.delete_tasks_with_list()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    DELETE FROM public.tasks WHERE list_id = OLD.id;
+    RETURN OLD;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_lists_with_board()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    -- Deleting a list fires the trigger above, which removes that list's tasks.
+    DELETE FROM public.lists WHERE board_id = OLD.id;
+    RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_delete_tasks_with_list ON public.lists;
+CREATE TRIGGER trg_delete_tasks_with_list
+    BEFORE DELETE
+    ON public.lists
+    FOR EACH ROW
+    EXECUTE FUNCTION public.delete_tasks_with_list();
+
+DROP TRIGGER IF EXISTS trg_delete_lists_with_board ON public.boards;
+CREATE TRIGGER trg_delete_lists_with_board
+    BEFORE DELETE
+    ON public.boards
+    FOR EACH ROW
+    EXECUTE FUNCTION public.delete_lists_with_board();

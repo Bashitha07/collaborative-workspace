@@ -173,17 +173,28 @@ CREATE INDEX idx_tasks_incomplete         ON public.tasks(list_id) WHERE is_comp
 -- and should never be updated or deleted by application code.
 -- `changed_by` uses SET NULL so logs survive user deletion, preserving the
 -- historical audit trail.
+-- `workspace_id` is a deliberate copy, not a join: the trigger stamps it at
+-- write time. A DELETE removes the task, and a cascading list/board delete
+-- removes the parent chain too, so a read-time join would lose the workspace.
+-- SET NULL keeps the history if the whole workspace is deleted.
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS public.audit_logs (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    table_name  TEXT NOT NULL,
-    record_id   UUID NOT NULL,        -- The PK of the changed row
-    action      TEXT NOT NULL,        -- 'UPDATE' | 'DELETE'
-    old_data    JSONB,                -- Full row snapshot before the change
-    new_data    JSONB,                -- Full row snapshot after the change (NULL on DELETE)
-    changed_by  UUID REFERENCES public.users(id) ON DELETE SET NULL,
-    changed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    table_name   TEXT NOT NULL,
+    record_id    UUID NOT NULL,       -- The PK of the changed row
+    action       TEXT NOT NULL,       -- 'UPDATE' | 'DELETE'
+    old_data     JSONB,               -- Full row snapshot before the change
+    new_data     JSONB,               -- Full row snapshot after the change (NULL on DELETE)
+    changed_by   UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    changed_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- Owning workspace, resolved by log_task_changes() when the row is written
+    workspace_id UUID REFERENCES public.workspaces(id) ON DELETE SET NULL
 );
+
+-- Databases created before workspace_id was added: CREATE TABLE IF NOT EXISTS
+-- above is a no-op there, so add the column explicitly.
+ALTER TABLE public.audit_logs
+    ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES public.workspaces(id) ON DELETE SET NULL;
 
 -- record_id index: look up the full history of any specific task
 CREATE INDEX idx_audit_logs_record_id  ON public.audit_logs(record_id);
@@ -191,6 +202,8 @@ CREATE INDEX idx_audit_logs_record_id  ON public.audit_logs(record_id);
 CREATE INDEX idx_audit_logs_changed_by ON public.audit_logs(changed_by);
 -- changed_at index: supports time-range queries on the audit log
 CREATE INDEX idx_audit_logs_changed_at ON public.audit_logs(changed_at DESC);
+-- "show me this workspace's audit trail" — the RLS policy filters on this column
+CREATE INDEX IF NOT EXISTS idx_audit_logs_workspace_id ON public.audit_logs(workspace_id);
 
 -- =============================================================================
 -- HELPER FUNCTION: update_updated_at_column

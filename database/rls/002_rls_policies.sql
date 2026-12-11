@@ -1,6 +1,8 @@
 -- =============================================================================
 -- COLLABORATIVE WORKSPACE PLATFORM — ROW-LEVEL SECURITY POLICIES
 -- Migration: 002_rls_policies.sql
+-- Existing databases: apply database/migrations/004_audit_log_workspace.sql,
+-- because 001-003 have already run there and will not run again.
 -- =============================================================================
 -- ARCHITECTURE NOTE:
 -- RLS policies are the last line of defence at the database layer. Even if
@@ -299,17 +301,29 @@ USING (
 -- is needed for regular users. No UPDATE or DELETE is ever permitted.
 -- =============================================================================
 
+-- Backfill rows written before audit_logs.workspace_id existed, so earlier
+-- history stays readable. The snapshot still holds list_id while the list
+-- exists. Runs as the migration owner, which is not subject to RLS on this
+-- table. Rows whose list is already gone stay NULL.
+UPDATE public.audit_logs a
+SET workspace_id = b.workspace_id
+FROM public.lists l
+JOIN public.boards b ON b.id = l.board_id
+WHERE a.workspace_id IS NULL
+  AND l.id = COALESCE(
+                 a.new_data ->> 'list_id',
+                 a.old_data ->> 'list_id'
+             )::uuid;
+
+-- The workspace is read from the column log_task_changes() stamped at write
+-- time. No join is involved, so a row stays readable after its task, its list
+-- or its board is deleted. is_workspace_member returns false for NULL, so rows
+-- the trigger could not scope stay hidden from app users.
+DROP POLICY IF EXISTS "audit_logs_select_admin" ON public.audit_logs;
+
 CREATE POLICY "audit_logs_select_admin"
 ON public.audit_logs
 FOR SELECT
 USING (
-    -- Resolve workspace from record_id via tasks table
-    EXISTS (
-        SELECT 1
-        FROM public.tasks t
-        JOIN public.lists l  ON l.id = t.list_id
-        JOIN public.boards b ON b.id = l.board_id
-        WHERE t.id = audit_logs.record_id
-          AND public.is_workspace_member(b.workspace_id, ARRAY['ADMIN']::workspace_role[])
-    )
+    public.is_workspace_member(audit_logs.workspace_id, ARRAY['ADMIN']::workspace_role[])
 );

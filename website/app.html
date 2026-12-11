@@ -1,0 +1,1576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Workspace Platform — Boards, lists and tasks</title>
+<meta name="description" content="A working demo of the collaborative workspace platform: boards, ordered lists, priority-tagged tasks, three role tiers and an append-only audit log." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M16 7l7 4v10l-7 4-7-4V11z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 11l7 4 7-4M16 15v10' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    --bg: #06080e;
+    --bg-2: #080c14;
+    --surface: #0d1320;
+    --surface-2: #111a2a;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #e8edf5;
+    --muted: #8c99ac;
+    --dim: #616f83;
+    --indigo: #6d75f6;
+    --cyan: #35d2e8;
+    --violet: #a78bfa;
+    --amber: #f4b860;
+    --green: #4ade80;
+    --red: #f87171;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --radius: 12px;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 520px at 8% -10%, rgba(109, 117, 246, 0.14), transparent 70%),
+      radial-gradient(760px 460px at 96% 0%, rgba(53, 210, 232, 0.09), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; text-decoration: none; }
+  h1, h2, h3, h4 { margin: 0; line-height: 1.2; letter-spacing: -0.018em; }
+  p { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* ------------------------------------------------------------------ topbar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    height: 60px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(6, 8, 14, 0.86);
+    backdrop-filter: blur(14px);
+  }
+
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 650; font-size: 0.9rem; white-space: nowrap; }
+
+  .brand-mark {
+    width: 26px; height: 26px; border-radius: 8px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(145deg, var(--indigo), #4f46e5 55%, #7c3aed);
+    box-shadow: 0 6px 16px -8px rgba(109, 117, 246, 0.9);
+  }
+  .brand-mark svg { width: 15px; height: 15px; }
+
+  .topbar .spacer { flex: 1; }
+
+  .ws-select { display: none; }
+
+  .user-chip { display: flex; align-items: center; gap: 9px; font-size: 0.82rem; color: var(--muted); }
+  .user-chip .av { width: 28px; height: 28px; }
+
+  .ghost-link {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    color: var(--dim);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 5px 9px;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .ghost-link:hover { color: var(--text); border-color: var(--line-strong); }
+
+  /* ------------------------------------------------------------------- shell */
+  .shell { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: calc(100vh - 60px); }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 14px 18px;
+    border-right: 1px solid var(--line);
+    background: rgba(8, 12, 20, 0.6);
+  }
+
+  .rail-label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--dim);
+    padding: 0 8px;
+    margin-bottom: 2px;
+  }
+
+  .ws-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    text-align: left;
+    font-size: 0.86rem;
+    color: var(--muted);
+    transition: background 0.18s, color 0.18s, border-color 0.18s;
+  }
+  .ws-item:hover { background: rgba(255, 255, 255, 0.04); color: var(--text); }
+  .ws-item.active { background: rgba(109, 117, 246, 0.13); border-color: rgba(109, 117, 246, 0.32); color: #dfe5ff; }
+  .ws-item .ws-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-item .ws-boards { font-family: var(--mono); font-size: 0.64rem; color: var(--dim); }
+
+  .rail-new {
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--dim);
+    font-size: 0.82rem;
+    text-align: left;
+    transition: color 0.18s, border-color 0.18s;
+  }
+  .rail-new:hover { color: var(--text); border-color: rgba(109, 117, 246, 0.5); }
+
+  .rail-foot { margin-top: auto; padding: 14px 8px 0; border-top: 1px solid var(--line); }
+  .rail-foot button {
+    background: none; border: none; padding: 0;
+    font-family: var(--mono); font-size: 0.7rem; color: var(--dim);
+    transition: color 0.18s;
+  }
+  .rail-foot button:hover { color: var(--text); }
+  .rail-foot p { font-size: 0.68rem; color: #4c5869; margin-top: 8px; line-height: 1.5; }
+
+  /* -------------------------------------------------------------------- main */
+  .main { padding: 26px 30px 40px; min-width: 0; }
+
+  .crumbs {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--dim);
+  }
+  .crumbs span { color: #3a4657; }
+
+  .board-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 10px 0 6px; }
+  .board-title { font-size: clamp(1.4rem, 2.4vw, 1.85rem); font-weight: 700; }
+
+  .role {
+    font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.1em;
+    padding: 3px 8px; border-radius: 999px; border: 1px solid transparent;
+  }
+  .role-ADMIN { color: #c4b5fd; background: rgba(167, 139, 250, 0.14); border-color: rgba(167, 139, 250, 0.3); }
+  .role-EDITOR { color: #7de5f3; background: rgba(53, 210, 232, 0.12); border-color: rgba(53, 210, 232, 0.28); }
+  .role-VIEWER { color: #9aa7b8; background: rgba(255, 255, 255, 0.06); border-color: var(--line-strong); }
+
+  .board-desc { color: var(--muted); font-size: 0.9rem; max-width: 68ch; }
+
+  .board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 14px; font-size: 0.78rem; color: var(--dim); }
+  .avatars { display: flex; }
+  .av {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 0.62rem; font-weight: 600; letter-spacing: 0.02em;
+    color: #0a0f18;
+    border: 2px solid #0a0f18;
+    margin-left: -7px;
+    flex: none;
+  }
+  .av:first-child { margin-left: 0; }
+
+  .board-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; }
+  .bchip {
+    padding: 6px 12px; border-radius: 8px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.02);
+    font-size: 0.8rem; color: var(--muted);
+    transition: color 0.18s, border-color 0.18s, background 0.18s;
+  }
+  .bchip:hover { color: var(--text); border-color: var(--line-strong); }
+  .bchip.active { background: rgba(109, 117, 246, 0.15); border-color: rgba(109, 117, 246, 0.38); color: #dfe5ff; }
+  .bchip.add { border-style: dashed; color: var(--dim); }
+
+  .tabs { display: flex; gap: 4px; margin: 22px 0 18px; border-bottom: 1px solid var(--line); }
+  .tab {
+    padding: 9px 14px; background: none; border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--dim); font-size: 0.83rem; font-weight: 550;
+    transition: color 0.18s, border-color 0.18s;
+    margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-color: var(--indigo); }
+
+  .notice {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 11px 14px; margin-bottom: 18px;
+    border: 1px solid rgba(244, 184, 96, 0.28);
+    background: rgba(244, 184, 96, 0.07);
+    border-radius: 9px;
+    font-size: 0.82rem; color: #e8cf9f;
+  }
+  .notice b { color: var(--amber); font-weight: 600; }
+  .notice code { font-family: var(--mono); font-size: 0.75em; color: #f4d9a8; }
+
+  /* --------------------------------------------------------------- kanban */
+  .cols { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding-bottom: 10px; }
+
+  .col {
+    flex: 0 0 268px;
+    max-width: 268px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.022);
+    min-width: 0;
+  }
+  .col.over { border-color: rgba(109, 117, 246, 0.55); background: rgba(109, 117, 246, 0.08); }
+
+  .col-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 4px 10px;
+    font-size: 0.68rem; font-weight: 600;
+    letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+  }
+  .col-head b {
+    font-family: var(--mono); font-weight: 500; font-size: 0.6rem;
+    color: var(--dim); background: rgba(255, 255, 255, 0.05);
+    border-radius: 4px; padding: 1px 5px;
+  }
+  .col-head .grow { flex: 1; }
+  .col-x {
+    background: none; border: none; padding: 0 2px;
+    color: #3f4b5d; font-size: 0.95rem; line-height: 1;
+    transition: color 0.18s;
+  }
+  .col-x:hover { color: var(--red); }
+
+  .cards { display: grid; gap: 7px; min-height: 6px; }
+
+  .tcard {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 9px 10px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    border-radius: 9px;
+    background: linear-gradient(180deg, #141b28, #101724);
+    color: #cfd8e5;
+    transition: border-color 0.18s, transform 0.18s, background 0.18s;
+  }
+  .tcard:hover { border-color: rgba(109, 117, 246, 0.45); transform: translateY(-1px); }
+  .tcard.dragging { opacity: 0.4; }
+  .tcard.done .ttitle { color: #7d8a9c; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.25); }
+
+  .tcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .prio {
+    font-family: var(--mono); font-size: 0.55rem; letter-spacing: 0.07em;
+    text-transform: uppercase; padding: 1.5px 5px; border-radius: 4px;
+  }
+  .p-LOW { color: #6ee7a0; background: rgba(74, 222, 128, 0.12); }
+  .p-MEDIUM { color: #a5b4fc; background: rgba(109, 117, 246, 0.16); }
+  .p-HIGH { color: var(--amber); background: rgba(244, 184, 96, 0.14); }
+  .p-CRITICAL { color: var(--red); background: rgba(248, 113, 113, 0.14); }
+
+  .tcode { font-family: var(--mono); font-size: 0.58rem; color: #465365; }
+  .ttitle { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+  .tcard-foot { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+  .tcard-foot .av { width: 20px; height: 20px; font-size: 0.5rem; border-width: 1.5px; }
+  .tcard-foot .due { margin-left: auto; font-family: var(--mono); font-size: 0.58rem; color: #5a6879; }
+  .tcard-foot .due.late { color: #f0a0a0; }
+
+  .add-card {
+    width: 100%; margin-top: 8px; padding: 7px;
+    border: 1px dashed var(--line-strong); border-radius: 8px;
+    background: transparent; color: var(--dim); font-size: 0.78rem; text-align: left;
+    transition: color 0.18s, border-color 0.18s;
+  }
+  .add-card:hover { color: var(--text); border-color: rgba(109, 117, 246, 0.5); }
+
+  .composer { margin-top: 8px; }
+  .composer textarea {
+    width: 100%; min-height: 62px; resize: vertical;
+    padding: 8px 9px; font-size: 0.82rem; line-height: 1.4;
+    border: 1px solid rgba(109, 117, 246, 0.5); border-radius: 8px;
+    background: #0b111c; outline: none;
+  }
+  .composer-row { display: flex; gap: 6px; margin-top: 6px; }
+  .composer-row .mini { flex: none; }
+
+  .col-add {
+    flex: 0 0 236px; padding: 12px;
+    border: 1px dashed var(--line-strong); border-radius: var(--radius);
+    background: transparent; color: var(--dim); font-size: 0.82rem; text-align: left;
+    transition: color 0.18s, border-color 0.18s;
+  }
+  .col-add:hover { color: var(--text); border-color: rgba(109, 117, 246, 0.5); }
+
+  /* --------------------------------------------------------------- buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
+    font-size: 0.8rem; font-weight: 600; white-space: nowrap;
+    transition: background 0.18s, border-color 0.18s, transform 0.12s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: linear-gradient(180deg, #7c84f8, #5b63ec); color: #fff;
+    box-shadow: 0 8px 20px -12px rgba(91, 99, 236, 0.95);
+  }
+  .btn-primary:hover { box-shadow: 0 12px 24px -12px rgba(91, 99, 236, 1); }
+  .btn-ghost { background: rgba(255, 255, 255, 0.03); border-color: var(--line-strong); color: var(--text); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.07); }
+  .btn-danger { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
+  .btn-danger:hover { background: rgba(248, 113, 113, 0.2); }
+  .btn-sm { padding: 6px 11px; font-size: 0.76rem; }
+  .mini { padding: 7px 11px; border-radius: 7px; font-size: 0.76rem; }
+
+  /* ---------------------------------------------------------------- tables */
+  .panel { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255, 255, 255, 0.015); overflow: hidden; }
+  .panel-note { margin-top: 14px; font-size: 0.78rem; color: #4e5a6b; }
+  .panel-note code { font-family: var(--mono); font-size: 0.92em; color: #8f9bb0; }
+
+  .panel-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 110px;
+    gap: 16px; align-items: center;
+    padding: 13px 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.85rem;
+  }
+  .panel-row:last-child { border-bottom: none; }
+  .panel-row.head {
+    font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.13em;
+    text-transform: uppercase; color: var(--dim);
+    background: rgba(255, 255, 255, 0.025);
+    padding: 11px 18px;
+  }
+  .member { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .member .av { width: 30px; height: 30px; margin: 0; font-size: 0.66rem; border-width: 2px; }
+  .member .who { min-width: 0; }
+  .member .nm { font-weight: 550; overflow-wrap: anywhere; }
+  .member .em { font-family: var(--mono); font-size: 0.68rem; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .you { font-family: var(--mono); font-size: 0.6rem; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+
+  select.role-select {
+    padding: 5px 8px; border-radius: 7px; font-size: 0.76rem;
+    border: 1px solid var(--line-strong); background: #0b111c;
+  }
+  select.role-select:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  /* ----------------------------------------------------------------- audit */
+  .audit-row {
+    display: grid; grid-template-columns: 92px minmax(0, 1fr) 132px;
+    gap: 14px; padding: 13px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .audit-row:last-child { border-bottom: none; }
+  .action { font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.09em; padding: 2px 6px; border-radius: 4px; align-self: flex-start; }
+  .a-UPDATE { color: #fcd34d; background: rgba(244, 184, 96, 0.12); border: 1px solid rgba(244, 184, 96, 0.26); }
+  .a-DELETE { color: #fca5a5; background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.28); }
+  .audit-title { font-size: 0.85rem; overflow-wrap: anywhere; }
+  .diffs { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+  .diffs b { color: var(--dim); font-weight: 400; }
+  .audit-who { font-family: var(--mono); font-size: 0.68rem; color: var(--dim); text-align: right; }
+  .audit-who div:first-child { color: var(--muted); }
+
+  .empty { padding: 40px 18px; text-align: center; color: var(--dim); font-size: 0.88rem; }
+
+  /* ----------------------------------------------------------------- sheet */
+  .scrim {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(3, 5, 9, 0.62);
+    backdrop-filter: blur(2px);
+    display: flex; align-items: stretch; justify-content: flex-end;
+  }
+  .scrim[hidden] { display: none; }
+
+  .sheet {
+    width: 430px; max-width: 100%;
+    height: 100%; overflow-y: auto;
+    padding: 22px 22px 28px;
+    background: #0a0f19;
+    border-left: 1px solid var(--line-strong);
+    box-shadow: -30px 0 70px -40px rgba(0, 0, 0, 1);
+  }
+
+  .sheet-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+  .sheet-head h2 { font-size: 1.05rem; flex: 1; }
+  .close {
+    background: none; border: 1px solid var(--line); border-radius: 7px;
+    width: 28px; height: 28px; line-height: 1; color: var(--muted); flex: none;
+  }
+  .close:hover { color: var(--text); border-color: var(--line-strong); }
+
+  .field { margin-top: 16px; }
+  .field label {
+    display: block; margin-bottom: 6px;
+    font-family: var(--mono); font-size: 0.63rem; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--dim);
+  }
+  .field input[type="text"], .field input[type="date"], .field select, .field textarea, .modal input, .modal textarea {
+    width: 100%; padding: 8px 10px;
+    border: 1px solid var(--line-strong); border-radius: 8px;
+    background: #0b111c; font-size: 0.86rem; outline: none;
+    transition: border-color 0.18s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus, .modal input:focus, .modal textarea:focus { border-color: rgba(109, 117, 246, 0.7); }
+  .field textarea { min-height: 88px; resize: vertical; font-size: 0.83rem; line-height: 1.55; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 0.84rem; color: var(--muted); }
+  .check input { width: 15px; height: 15px; accent-color: var(--indigo); }
+
+  .sheet-meta { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 0.66rem; color: #4e5a6b; line-height: 1.8; }
+  .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+
+  /* ----------------------------------------------------------------- modal */
+  .modal-scrim {
+    position: fixed; inset: 0; z-index: 70;
+    display: grid; place-items: center; padding: 20px;
+    background: rgba(3, 5, 9, 0.7);
+  }
+  .modal-scrim[hidden] { display: none; }
+  .modal {
+    width: 420px; max-width: 100%;
+    padding: 22px;
+    border: 1px solid var(--line-strong); border-radius: 14px;
+    background: #0b111c;
+    box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 1);
+  }
+  .modal h2 { font-size: 1.05rem; margin-bottom: 4px; }
+  .modal p.sub { font-size: 0.82rem; color: var(--muted); }
+
+  /* ----------------------------------------------------------------- toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    z-index: 90; max-width: min(560px, calc(100vw - 32px));
+    padding: 11px 16px;
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    border-radius: 10px;
+    background: #1a1116;
+    color: #fca5a5;
+    font-size: 0.82rem;
+    box-shadow: 0 20px 50px -30px rgba(0, 0, 0, 1);
+  }
+  .toast[hidden] { display: none; }
+  .toast code { font-family: var(--mono); font-size: 0.78em; color: #fecaca; }
+
+  /* -------------------------------------------------------------- responsive */
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .rail { display: none; }
+    .ws-select {
+      display: block; max-width: 190px;
+      padding: 6px 8px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: #0b111c; font-size: 0.8rem;
+    }
+    .main { padding: 20px 16px 34px; }
+    .user-chip .nm { display: none; }
+    .ghost-link { display: none; }
+    .panel-row { grid-template-columns: minmax(0, 1fr) 96px; }
+    .panel-row.head { display: none; }
+    .panel-row .member .em { display: none; }
+    .audit-row { grid-template-columns: 82px minmax(0, 1fr); }
+    .audit-who { grid-column: 2; text-align: left; }
+    .sheet { width: 100%; }
+  }
+
+  @media (max-width: 640px) {
+    .topbar { gap: 10px; padding: 0 12px; }
+    .brand span.brand-text { display: none; }
+    .ws-select { max-width: 148px; }
+    .col { flex-basis: 84vw; max-width: 84vw; }
+    .board-strip, .board-meta { gap: 8px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html" title="Back to the overview page">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M12 3l7 4v10l-7 4-7-4V7z" />
+        <path d="M5 7l7 4 7-4M12 11v10" />
+      </svg>
+    </span>
+    <span class="brand-text">Workspace Platform</span>
+  </a>
+
+  <select class="ws-select" id="wsSelect" aria-label="Switch workspace"></select>
+
+  <div class="spacer"></div>
+
+  <a class="ghost-link" href="index.html">Overview</a>
+
+  <div class="user-chip">
+    <span class="av" id="meAv"></span>
+    <span class="nm" id="meName"></span>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="rail" id="rail"></aside>
+  <main class="main" id="main"></main>
+</div>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<div class="modal-scrim" id="modalScrim" hidden>
+  <form class="modal" id="modal"></form>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'cwp.demo.v2';  // v2 seeds the Sinhala demo names; old saved state is ignored
+  var ME = 'u1';
+
+  var ui = { wsId: null, boardId: null, tab: 'board', sheetTask: null, composer: null };
+
+  /* --------------------------------------------------------------- helpers */
+  function uid(prefix) { return prefix + Math.random().toString(36).slice(2, 9); }
+  function byPos(a, b) { return a.position - b.position; }
+  function nowIso() { return new Date().toISOString(); }
+  function ago(n) { return new Date(Date.now() - n * 60000).toISOString(); }
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function initials(name) {
+    return name.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
+  }
+  function stamp(iso) {
+    var diff = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return Math.round(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.round(diff / 3600) + 'h ago';
+    return Math.round(diff / 86400) + 'd ago';
+  }
+  function dateLabel(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function isLate(iso) {
+    if (!iso) return false;
+    return new Date(iso + 'T23:59:59').getTime() < Date.now();
+  }
+
+  /* ------------------------------------------------------------------ seed */
+  function seed() {
+    var users = [
+      /* A mix of long and short Sinhala names: the long one tests text wrapping
+         in the member list and audit table, the short ones test avatar chips */
+      { id: 'u1', name: 'Kavindu Perera',  email: 'kavindu.perera@example.com', color: '#a5b4fc' },
+      { id: 'u2', name: 'Nethmi Silva',    email: 'nethmi.silva@example.com',   color: '#7de5f3' },
+      { id: 'u3', name: 'Dinusha Lakmal Karunaratne', email: 'dinusha.karunaratne@example.com', color: '#f9c97c' },
+      { id: 'u4', name: 'Nuwan',           email: 'nuwan@example.com',          color: '#86efac' },
+      { id: 'u5', name: 'Sewmini',         email: 'sewmini@example.com',        color: '#c4b5fd' }
+    ];
+
+    var workspaces = [
+      { id: 'w1', name: 'Engineering', description: 'Platform v2 delivery and infrastructure work.', ownerId: 'u1', createdAt: ago(60 * 24 * 90) },
+      { id: 'w2', name: 'Marketing',  description: 'Launch planning, content and campaign assets.', ownerId: 'u2', createdAt: ago(60 * 24 * 61) },
+      { id: 'w3', name: 'Design system', description: 'Shared UI kit, tokens and component docs.', ownerId: 'u5', createdAt: ago(60 * 24 * 34) }
+    ];
+
+    var members = [
+      { id: 'm1', workspaceId: 'w1', userId: 'u1', role: 'ADMIN' },
+      { id: 'm2', workspaceId: 'w1', userId: 'u2', role: 'EDITOR' },
+      { id: 'm3', workspaceId: 'w1', userId: 'u3', role: 'VIEWER' },
+      { id: 'm4', workspaceId: 'w1', userId: 'u4', role: 'EDITOR' },
+      { id: 'm5', workspaceId: 'w1', userId: 'u5', role: 'VIEWER' },
+      { id: 'm6', workspaceId: 'w2', userId: 'u2', role: 'ADMIN' },
+      { id: 'm7', workspaceId: 'w2', userId: 'u1', role: 'EDITOR' },
+      { id: 'm8', workspaceId: 'w2', userId: 'u5', role: 'EDITOR' },
+      { id: 'm9', workspaceId: 'w2', userId: 'u3', role: 'VIEWER' },
+      { id: 'm10', workspaceId: 'w3', userId: 'u5', role: 'ADMIN' },
+      { id: 'm11', workspaceId: 'w3', userId: 'u4', role: 'EDITOR' },
+      { id: 'm12', workspaceId: 'w3', userId: 'u1', role: 'VIEWER' }
+    ];
+
+    var boards = [
+      { id: 'b1', workspaceId: 'w1', name: 'Platform v2', description: 'API surface, auth hardening and the audit trail.', createdAt: ago(60 * 24 * 40) },
+      { id: 'b2', workspaceId: 'w1', name: 'Bug triage',  description: 'Incoming defects, ordered by severity.', createdAt: ago(60 * 24 * 22) },
+      { id: 'b3', workspaceId: 'w2', name: 'Q3 launch',   description: 'Announcement, email sequence and the new landing page.', createdAt: ago(60 * 24 * 18) },
+      { id: 'b4', workspaceId: 'w3', name: 'Core UI kit', description: 'Tokens, icons and the shared component library.', createdAt: ago(60 * 24 * 12) }
+    ];
+
+    var lists = [
+      { id: 'l1', boardId: 'b1', name: 'To do',       position: 0 },
+      { id: 'l2', boardId: 'b1', name: 'In progress', position: 1 },
+      { id: 'l3', boardId: 'b1', name: 'In review',   position: 2 },
+      { id: 'l4', boardId: 'b1', name: 'Done',        position: 3 },
+      { id: 'l5', boardId: 'b2', name: 'Inbox',         position: 0 },
+      { id: 'l6', boardId: 'b2', name: 'Investigating', position: 1 },
+      { id: 'l7', boardId: 'b2', name: 'Fixed',         position: 2 },
+      { id: 'l8', boardId: 'b3', name: 'Ideas',     position: 0 },
+      { id: 'l9', boardId: 'b3', name: 'Scheduled', position: 1 },
+      { id: 'l10', boardId: 'b3', name: 'Published', position: 2 },
+      { id: 'l11', boardId: 'b4', name: 'Backlog',   position: 0 },
+      { id: 'l12', boardId: 'b4', name: 'In design', position: 1 },
+      { id: 'l13', boardId: 'b4', name: 'Shipped',   position: 2 }
+    ];
+
+    var tasks = [];
+    function add(listId, title, priority, assigneeId, opts) {
+      opts = opts || {};
+      var inList = tasks.filter(function (t) { return t.listId === listId; }).length;
+      tasks.push({
+        id: uid('t'),
+        listId: listId,
+        title: title,
+        description: opts.description || '',
+        priority: priority,
+        position: inList * 10,
+        assigneeId: assigneeId || null,
+        createdBy: 'u1',
+        dueDate: opts.due || null,
+        isCompleted: !!opts.done,
+        createdAt: ago(60 * 24 * 9),
+        updatedAt: ago(60 * 24 * 9)
+      });
+    }
+
+    add('l1', 'Wire the audit log viewer', 'HIGH', 'u4', { due: futureDate(4) });
+    add('l1', 'Add RLS tests for boards and lists', 'CRITICAL', 'u3', { due: futureDate(2) });
+    add('l1', 'Document the task move endpoint', 'LOW', 'u1', { due: futureDate(9) });
+    add('l2', 'Typed API client error mapping', 'MEDIUM', 'u2', { due: futureDate(6) });
+    add('l2', 'Board rename in workspace settings', 'MEDIUM', 'u1');
+    add('l3', 'JWT refresh on a 401 response', 'HIGH', 'u4', { due: futureDate(1) });
+    add('l3', 'Member role editor for admins', 'MEDIUM', 'u2');
+    add('l4', 'Initial schema and audit triggers', 'LOW', 'u1', { done: true });
+    add('l4', 'Supabase auth wiring', 'HIGH', 'u1', { done: true });
+
+    add('l5', '403 when the token expires mid-request', 'HIGH', 'u4', { due: futureDate(1) });
+    add('l5', 'Position collision on concurrent moves', 'CRITICAL', 'u2');
+    add('l6', 'Audit cursor returns duplicate rows', 'MEDIUM', 'u4');
+    add('l7', 'CORS preflight rejected for PATCH', 'LOW', 'u2', { done: true });
+
+    add('l8', 'Launch announcement post', 'MEDIUM', 'u5', { due: futureDate(7) });
+    add('l8', 'Security one-pager for the site', 'LOW', 'u1');
+    add('l9', 'Launch email sequence', 'HIGH', 'u5', { due: futureDate(3) });
+    add('l10', 'Landing page copy', 'MEDIUM', 'u1', { done: true });
+
+    add('l11', 'Empty-state illustrations', 'LOW', 'u5');
+    add('l11', 'Role badge colour tokens', 'LOW', 'u1');
+    add('l12', 'Column density tokens', 'MEDIUM', 'u4');
+    add('l13', 'Icon set v1', 'LOW', 'u5', { done: true });
+
+    var audited = tasks.filter(function (t) { return t.listId === 'l2' || t.listId === 'l4'; });
+    var audit = audited.slice(0, 3).map(function (t, i) {
+      return {
+        id: uid('a'),
+        table_name: 'tasks',
+        record_id: t.id,
+        action: 'UPDATE',
+        old_data: { priority: i === 0 ? 'LOW' : 'MEDIUM', is_completed: false },
+        new_data: { priority: t.priority, is_completed: t.isCompleted },
+        changed_by: i === 1 ? 'u4' : 'u1',
+        changed_at: ago(90 + i * 45),
+        workspaceId: 'w1',
+        task_title: t.title
+      };
+    });
+
+    return { users: users, workspaces: workspaces, members: members, boards: boards, lists: lists, tasks: tasks, audit: audit };
+  }
+
+  function futureDate(days) {
+    var d = new Date(Date.now() + days * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  /* --------------------------------------------------------------- storage */
+  var db;
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+    if (raw) {
+      try { db = JSON.parse(raw); } catch (e) { db = null; }
+    }
+    if (!db || !db.workspaces || !db.workspaces.length) db = seed();
+    if (!db.audit) db.audit = [];
+    if (backfillAuditWorkspace()) save();
+
+    var mine = db.members.filter(function (m) { return m.userId === ME; });
+    ui.wsId = mine.length ? mine[0].workspaceId : null;
+    var firstBoard = db.boards.filter(function (b) { return b.workspaceId === ui.wsId; })[0];
+    ui.boardId = firstBoard ? firstBoard.id : null;
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* private mode */ }
+  }
+
+  /* audit rows saved before per-workspace scoping carry no workspaceId: resolve it from the live task,
+     else from the old_data/new_data snapshot the trigger stored (the task itself may be deleted) */
+  function backfillAuditWorkspace() {
+    var changed = false;
+    db.audit.forEach(function (a) {
+      if (a.workspaceId) return;
+      var task = (db.tasks || []).filter(function (t) { return t.id === a.record_id; })[0];
+      var listId = (task && task.listId) || (a.old_data && a.old_data.listId) || (a.new_data && a.new_data.listId);
+      var wsId = workspaceOfList(listId);
+      if (!wsId) return;
+      a.workspaceId = wsId;
+      changed = true;
+    });
+    return changed;
+  }
+
+  /* ----------------------------------------------------------- domain look */
+  function me() { return db.users.filter(function (u) { return u.id === ME; })[0]; }
+  function userById(id) { return db.users.filter(function (u) { return u.id === id; })[0] || null; }
+  function workspace() { return db.workspaces.filter(function (w) { return w.id === ui.wsId; })[0]; }
+  function board() { return db.boards.filter(function (b) { return b.id === ui.boardId; })[0] || null; }
+  function boardList(boardId) { return db.lists.filter(function (l) { return l.boardId === boardId; }).sort(byPos); }
+  function tasksOf(listId) { return db.tasks.filter(function (t) { return t.listId === listId; }).sort(byPos); }
+  function boardsOf(wsId) { return db.boards.filter(function (b) { return b.workspaceId === wsId; }); }
+  function membersOf(wsId) { return db.members.filter(function (m) { return m.workspaceId === wsId; }); }
+  function mineWorkspaces() {
+    return db.members.filter(function (m) { return m.userId === ME; })
+      .map(function (m) { return db.workspaces.filter(function (w) { return w.id === m.workspaceId; })[0]; })
+      .filter(Boolean);
+  }
+  /* lists and tasks reach a workspace through boards; audit_logs rows are scoped by it */
+  function workspaceOfList(listId) {
+    var l = db.lists.filter(function (x) { return x.id === listId; })[0];
+    var b = l && db.boards.filter(function (x) { return x.id === l.boardId; })[0];
+    return b ? b.workspaceId : null;
+  }
+
+  function role() {
+    var m = db.members.filter(function (x) { return x.workspaceId === ui.wsId && x.userId === ME; })[0];
+    return m ? m.role : null;
+  }
+
+  /* Permission checks mirror the RLS policies in database/rls/002_rls_policies.sql */
+  function canWrite() { var r = role(); return r === 'ADMIN' || r === 'EDITOR'; }
+  function isAdmin() { return role() === 'ADMIN'; }
+
+  /* ----------------------------------------------------------------- audit */
+  function logAudit(action, task, oldData, newData) {
+    if (action === 'UPDATE') {
+      var a = Object.assign({}, oldData);
+      var b = Object.assign({}, newData);
+      delete a.updatedAt; delete b.updatedAt;
+      if (JSON.stringify(a) === JSON.stringify(b)) return; /* matches the trigger's early exit */
+    }
+    db.audit.unshift({
+      id: uid('a'),
+      table_name: 'tasks',
+      record_id: task.id,
+      action: action,
+      old_data: oldData,
+      new_data: action === 'DELETE' ? null : newData,
+      changed_by: ME,
+      changed_at: nowIso(),
+      workspaceId: workspaceOfList(task.listId), /* mirrors the audit_logs.workspace_id column */
+      task_title: (newData && newData.title) || (oldData && oldData.title) || task.title
+    });
+  }
+
+  function diffText(entry) {
+    var oldD = entry.old_data || {};
+    var newD = entry.new_data || {};
+    if (entry.action === 'DELETE') return ['<b>row</b> deleted, snapshot kept'];
+    var parts = [];
+    function push(label, from, to) {
+      parts.push('<span><b>' + label + '</b> ' + esc(from === undefined ? '—' : from) + ' → ' + esc(to === undefined ? '—' : to) + '</span>');
+    }
+    if (oldD.title !== newD.title) push('title', oldD.title, newD.title);
+    if (oldD.priority !== newD.priority) push('priority', oldD.priority, newD.priority);
+    if (oldD.listId !== newD.listId) {
+      var l1 = db.lists.filter(function (l) { return l.id === oldD.listId; })[0];
+      var l2 = db.lists.filter(function (l) { return l.id === newD.listId; })[0];
+      push('list', l1 ? l1.name : oldD.listId, l2 ? l2.name : newD.listId);
+    }
+    if (oldD.isCompleted !== newD.isCompleted) push('completed', String(oldD.isCompleted), String(newD.isCompleted));
+    if (oldD.assigneeId !== newD.assigneeId) {
+      var u1 = userById(oldD.assigneeId); var u2 = userById(newD.assigneeId);
+      push('assignee', u1 ? u1.name : 'unassigned', u2 ? u2.name : 'unassigned');
+    }
+    if (oldD.dueDate !== newD.dueDate) push('due', oldD.dueDate || '—', newD.dueDate || '—');
+    if (oldD.description !== newD.description) push('description', oldD.description ? 'set' : 'empty', newD.description ? 'set' : 'empty');
+    return parts.length ? parts : ['<span><b>metadata</b> touched</span>'];
+  }
+
+  /* --------------------------------------------------------------- render */
+  function render() {
+    renderTop();
+    renderRail();
+    renderMain();
+    renderSheet();
+    after();
+  }
+
+  function renderTop() {
+    var top = document.getElementById('meAv');
+    var m = me();
+    top.textContent = initials(m.name);
+    top.style.background = m.color;
+    document.getElementById('meName').textContent = m.name;
+
+    var select = document.getElementById('wsSelect');
+    select.innerHTML = mineWorkspaces().map(function (w) {
+      return '<option value="' + w.id + '"' + (w.id === ui.wsId ? ' selected' : '') + '>' + esc(w.name) + '</option>';
+    }).join('');
+  }
+
+  function renderRail() {
+    var mine = db.members.filter(function (m) { return m.userId === ME; });
+    var rows = mine.map(function (m) {
+      var w = db.workspaces.filter(function (x) { return x.id === m.workspaceId; })[0];
+      if (!w) return '';
+      return '<button class="ws-item' + (w.id === ui.wsId ? ' active' : '') + '" data-act="switch-ws" data-ws="' + w.id + '">' +
+        '<span class="ws-name">' + esc(w.name) + '</span>' +
+        '<span class="ws-boards">' + boardsOf(w.id).length + '</span>' +
+        '<span class="role role-' + m.role + '">' + m.role + '</span>' +
+      '</button>';
+    }).join('');
+
+    document.getElementById('rail').innerHTML =
+      '<div class="rail-label">Workspaces</div>' + rows +
+      '<button class="rail-new" data-act="new-ws">+ New workspace</button>' +
+      '<div class="rail-foot">' +
+        '<button data-act="reset">Reset demo data</button>' +
+        '<p>State is stored in this browser only. No backend, Supabase or JWT involved.</p>' +
+      '</div>';
+  }
+
+  function renderMain() {
+    var ws = workspace();
+    var b = board();
+    var r = role();
+
+    if (!ws) { document.getElementById('main').innerHTML = '<div class="empty">No workspace.</div>'; return; }
+
+    var roster = membersOf(ws.id);
+
+    var head = '' +
+      '<div class="crumbs">' + esc(ws.name) + '<span>/</span>' + (b ? esc(b.name) : 'no board') + '</div>' +
+      '<div class="board-title-row">' +
+        '<h1 class="board-title">' + (b ? esc(b.name) : 'No boards yet') + '</h1>' +
+        (r ? '<span class="role role-' + r + '">' + r + '</span>' : '') +
+      '</div>' +
+      '<p class="board-desc">' + (b ? esc(b.description || '') : 'Create a board to start organising work.') + '</p>' +
+      '<div class="board-meta">' +
+        avatars(roster) +
+        '<span>' + roster.length + ' members</span>' +
+        '<span>' + roster.filter(function (m) { return m.role === 'ADMIN'; }).length + ' admin(s)</span>' +
+        '<span>you are ' + (r || 'not a member') + '</span>' +
+      '</div>';
+
+    var strip = '<div class="board-strip">' + boardsOf(ws.id).map(function (item) {
+      return '<button class="bchip' + (item.id === ui.boardId ? ' active' : '') + '" data-act="switch-board" data-board="' + item.id + '">' + esc(item.name) + '</button>';
+    }).join('') + (canWrite() ? '<button class="bchip add" data-act="new-board">+ New board</button>' : '') + '</div>';
+
+    var tabs = '<div class="tabs">' +
+      tabBtn('board', 'Board') +
+      tabBtn('members', 'Members') +
+      (isAdmin() ? tabBtn('audit', 'Audit log') : '') +
+    '</div>';
+
+    var notice = '';
+    if (r === 'VIEWER') {
+      notice = '<div class="notice"><span>🔒</span><span><b>Read-only.</b> You are a VIEWER here, so write controls are hidden and every mutation would be refused by <code>tasks_insert_editor_admin</code> / <code>tasks_update_editor_admin</code>.</span></div>';
+    } else if (r === 'EDITOR') {
+      notice = '<div class="notice" style="border-color:rgba(53,210,232,.26);background:rgba(53,210,232,.06);color:#bfeaf2"><span>✎</span><span><b>Editor.</b> You can create and change boards, lists and tasks. Deletes are admin-only, so they stay hidden.</span></div>';
+    }
+
+    var view = '';
+    if (ui.tab === 'board') view = viewBoard(b);
+    else if (ui.tab === 'members') view = viewMembers(ws);
+    else view = viewAudit();
+
+    document.getElementById('main').innerHTML = head + strip + tabs + notice + view;
+  }
+
+  function tabBtn(id, label) {
+    return '<button class="tab' + (ui.tab === id ? ' active' : '') + '" data-act="tab" data-tab="' + id + '">' + label + '</button>';
+  }
+
+  function avatars(rows) {
+    return '<div class="avatars">' + rows.slice(0, 5).map(function (m) {
+      var u = userById(m.userId);
+      if (!u) return '';
+      return '<span class="av" style="background:' + u.color + '" title="' + esc(u.name + ' · ' + m.role) + '">' + initials(u.name) + '</span>';
+    }).join('') + '</div>';
+  }
+
+  function viewBoard(b) {
+    if (!b) {
+      return '<div class="empty">This workspace has no boards yet.' + (canWrite() ? ' Use “+ New board”.' : '') + '</div>';
+    }
+    var lists = boardList(b.id);
+    var cols = lists.map(function (list) {
+      var items = tasksOf(list.id);
+      var cards = items.map(function (t) { return card(t); }).join('');
+      var composer = '';
+      if (canWrite()) {
+        if (ui.composer === list.id) {
+          composer = '<form class="composer" data-form="task" data-list="' + list.id + '">' +
+            '<textarea name="title" placeholder="What needs doing?" aria-label="Task title"></textarea>' +
+            '<div class="composer-row">' +
+              '<button class="btn btn-primary mini" type="submit">Add</button>' +
+              '<button class="btn btn-ghost mini" type="button" data-act="cancel-composer">Cancel</button>' +
+            '</div>' +
+          '</form>';
+        } else {
+          composer = '<button class="add-card" data-act="composer" data-list="' + list.id + '">+ Add a card</button>';
+        }
+      }
+      var del = isAdmin() ? '<button class="col-x" data-act="delete-list" data-list="' + list.id + '" title="Delete list (ADMIN)">×</button>' : '';
+      return '<section class="col" data-drop="' + list.id + '">' +
+        '<header class="col-head"><span>' + esc(list.name) + '</span><b>' + items.length + '</b><span class="grow"></span>' + del + '</header>' +
+        '<div class="cards" data-drop="' + list.id + '">' + cards + '</div>' +
+        composer +
+      '</section>';
+    }).join('');
+
+    var addList = canWrite() ? '<button class="col-add" data-act="new-list">+ Add another list</button>' : '';
+
+    if (!lists.length) {
+      return '<div class="empty">No lists on this board yet.' + (canWrite() ? '' : ' Ask an editor or admin to add one.') + '</div>' +
+        (canWrite() ? '<div style="margin-top:14px"><button class="btn btn-ghost" data-act="new-list">+ Add a list</button></div>' : '');
+    }
+
+    return '<div class="cols">' + cols + addList + '</div>';
+  }
+
+  function card(t) {
+    var assignee = userById(t.assigneeId);
+    var drag = canWrite() ? ' draggable="true"' : '';
+    return '<article class="tcard' + (t.isCompleted ? ' done' : '') + '" data-task="' + t.id + '"' + drag + '>' +
+      '<div class="tcard-top"><span class="prio p-' + t.priority + '">' + t.priority.toLowerCase() + '</span>' +
+        '<span class="tcode">' + esc(t.id.slice(1, 6).toUpperCase()) + '</span></div>' +
+      '<p class="ttitle">' + esc(t.title) + '</p>' +
+      '<div class="tcard-foot">' +
+        (assignee ? '<span class="av" style="background:' + assignee.color + '" title="' + esc(assignee.name) + '">' + initials(assignee.name) + '</span>' : '<span style="font-size:.63rem;color:#465365">unassigned</span>') +
+        (t.dueDate ? '<span class="due' + (isLate(t.dueDate) && !t.isCompleted ? ' late' : '') + '">' + dateLabel(t.dueDate) + '</span>' : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function viewMembers(ws) {
+    var rows = membersOf(ws.id).map(function (m) {
+      var u = userById(m.userId);
+      if (!u) return '';
+      var control;
+      if (isAdmin()) {
+        control = '<select class="role-select" data-act="role" data-member="' + m.id + '">' +
+          ['ADMIN', 'EDITOR', 'VIEWER'].map(function (r) {
+            return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + r + '</option>';
+          }).join('') + '</select>';
+      } else {
+        control = '<span class="role role-' + m.role + '">' + m.role + '</span>';
+      }
+      /* wm_delete_admin_or_self: admins remove anyone, everyone may remove themselves */
+      var self = m.userId === ME;
+      var kick = (isAdmin() || self)
+        ? '<button class="btn ' + (self ? 'btn-ghost' : 'btn-danger') + ' btn-sm" data-act="remove-member" data-member="' + m.id + '">' + (self ? 'Leave' : 'Remove') + '</button>'
+        : '';
+      return '<div class="panel-row">' +
+        '<div class="member"><span class="av" style="background:' + u.color + '">' + initials(u.name) + '</span>' +
+          '<div class="who"><div class="nm">' + esc(u.name) + (m.userId === ME ? '<span class="you">you</span>' : '') + '</div>' +
+          '<div class="em">' + esc(u.email) + '</div></div></div>' +
+        '<div>' + control + '</div>' +
+        '<div style="text-align:right">' + kick + '</div>' +
+      '</div>';
+    }).join('');
+
+    var footer = isAdmin()
+      ? '<p class="panel-note">Membership rows live in <code>workspace_members</code> and are guarded by <code>wm_insert_admin_only</code>. The API has no member routes yet, so this demo keeps its seeded roster and has no invites.</p>'
+      : '<p class="panel-note">Only an ADMIN of this workspace can change roles or remove members (<code>wm_update_admin_only</code>, <code>wm_delete_admin_or_self</code>). You can always leave it yourself.</p>';
+
+    return '<div class="panel">' +
+      '<div class="panel-row head"><div>Member</div><div>Role</div><div></div></div>' +
+      rows + '</div>' + footer;
+  }
+
+  function viewAudit() {
+    if (!db.audit.length) return '<div class="panel"><div class="empty">No audit entries yet. Edit or delete a task and it will appear here.</div></div>';
+
+    /* audit_logs_select_admin filters on audit_logs.workspace_id, stamped when the row was written */
+    var rows = db.audit.filter(function (a) { return a.workspaceId === ui.wsId; }).slice(0, 40).map(function (a) {
+      var who = userById(a.changed_by);
+      return '<div class="audit-row">' +
+        '<div><span class="action a-' + a.action + '">' + a.action + '</span></div>' +
+        '<div><div class="audit-title">' + esc(a.task_title || a.record_id) + '</div>' +
+          '<div class="diffs">' + diffText(a).join('') + '</div></div>' +
+        '<div class="audit-who"><div>' + esc(who ? who.name : 'system (auth.uid() null)') + '</div><div>' + stamp(a.changed_at) + '</div></div>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="panel">' + rows + '</div>' +
+      '<p class="panel-note">Append-only: rows are written by <code>log_task_changes()</code>, a trigger on task UPDATE and DELETE. Readable by workspace admins only (<code>audit_logs_select_admin</code>). Insertions are never logged.</p>';
+  }
+
+  /* ---------------------------------------------------------------- sheet */
+  function renderSheet() {
+    var scrim = document.getElementById('scrim');
+    var sheet = document.getElementById('sheet');
+    if (!ui.sheetTask) { scrim.hidden = true; sheet.innerHTML = ''; return; }
+
+    var t = db.tasks.filter(function (x) { return x.id === ui.sheetTask; })[0];
+    if (!t) { ui.sheetTask = null; scrim.hidden = true; return; }
+    scrim.hidden = false;
+
+    var editable = canWrite();
+    var lists = db.lists.filter(function (l) {
+      var b = db.boards.filter(function (x) { return x.id === l.boardId; })[0];
+      return b && b.workspaceId === ui.wsId;
+    });
+    var options = db.users.map(function (u) {
+      return '<option value="' + u.id + '"' + (u.id === t.assigneeId ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+    }).join('');
+
+    sheet.innerHTML =
+      '<div class="sheet-head"><h2>' + esc(t.title) + '</h2>' +
+        '<button class="close" data-act="close-sheet" aria-label="Close">×</button></div>' +
+      '<div class="crumbs" style="text-transform:none">' + esc((workspace() || {}).name) + '<span>/</span>' + esc(t.id.toUpperCase()) + '</div>' +
+
+      '<form data-form="task-edit" data-task="' + t.id + '">' +
+        '<div class="field"><label for="f-title">Title</label>' +
+          '<input id="f-title" type="text" name="title" value="' + esc(t.title) + '"' + (editable ? '' : ' disabled') + ' />' +
+        '</div>' +
+        '<div class="field"><label for="f-desc">Description (markdown)</label>' +
+          '<textarea id="f-desc" name="description"' + (editable ? '' : ' disabled') + ' placeholder="Raw markdown, stored as text">' + esc(t.description) + '</textarea>' +
+        '</div>' +
+        '<div class="two">' +
+          '<div class="field"><label for="f-prio">Priority</label>' +
+            '<select id="f-prio" name="priority"' + (editable ? '' : ' disabled') + '>' +
+              ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map(function (p) {
+                return '<option value="' + p + '"' + (p === t.priority ? ' selected' : '') + '>' + p + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="field"><label for="f-due">Due date</label>' +
+            '<input id="f-due" type="date" name="dueDate" value="' + esc(t.dueDate || '') + '"' + (editable ? '' : ' disabled') + ' />' +
+          '</div>' +
+        '</div>' +
+        '<div class="two">' +
+          '<div class="field"><label for="f-assignee">Assignee</label>' +
+            '<select id="f-assignee" name="assigneeId"' + (editable ? '' : ' disabled') + '>' +
+              '<option value="">Unassigned</option>' + options +
+            '</select>' +
+          '</div>' +
+          '<div class="field"><label for="f-list">List</label>' +
+            '<select id="f-list" name="listId"' + (editable ? '' : ' disabled') + '>' +
+              lists.map(function (l) {
+                return '<option value="' + l.id + '"' + (l.id === t.listId ? ' selected' : '') + '>' + esc(l.name) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<label class="check"><input type="checkbox" name="isCompleted"' + (t.isCompleted ? ' checked' : '') + (editable ? '' : ' disabled') + ' /> Mark as completed</label>' +
+
+        (editable ? '<div class="sheet-actions"><button class="btn btn-primary" type="submit">Save changes</button>' +
+          '<button class="btn btn-ghost" type="button" data-act="close-sheet">Cancel</button></div>' : '') +
+      '</form>' +
+
+      (isAdmin() ? '<div class="sheet-actions"><button class="btn btn-danger btn-sm" data-act="delete-task" data-task="' + t.id + '">Delete task (ADMIN)</button></div>' : '') +
+
+      '<div class="sheet-meta">' +
+        'record&nbsp; ' + esc(t.id) + '<br />' +
+        'created&nbsp; ' + stamp(t.createdAt) + '<br />' +
+        'updated&nbsp; ' + stamp(t.updatedAt) + (editable ? '' : '<br />read-only: ' + role() + ' cannot write') +
+      '</div>';
+  }
+
+  /* ---------------------------------------------------------------- modal */
+  var modalSubmit = null;
+
+  function openModal(opts) {
+    var scrim = document.getElementById('modalScrim');
+    var form = document.getElementById('modal');
+    var fields = opts.fields.map(function (f) {
+      if (f.type === 'textarea') {
+        return '<div class="field"><label for="m-' + f.name + '">' + esc(f.label) + '</label>' +
+          '<textarea id="m-' + f.name + '" name="' + f.name + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(f.value || '') + '</textarea></div>';
+      }
+      return '<div class="field"><label for="m-' + f.name + '">' + esc(f.label) + '</label>' +
+        '<input id="m-' + f.name + '" type="text" name="' + f.name + '" value="' + esc(f.value || '') + '" placeholder="' + esc(f.placeholder || '') + '" /></div>';
+    }).join('');
+
+    form.innerHTML = '<h2>' + esc(opts.title) + '</h2>' +
+      (opts.sub ? '<p class="sub">' + esc(opts.sub) + '</p>' : '') +
+      fields +
+      '<div class="sheet-actions"><button class="btn btn-primary" type="submit">' + esc(opts.submit || 'Create') + '</button>' +
+      '<button class="btn btn-ghost" type="button" data-act="close-modal">Cancel</button></div>';
+
+    modalSubmit = opts.onSubmit;
+    scrim.hidden = false;
+    var first = form.querySelector('input, textarea');
+    if (first) first.focus();
+  }
+
+  function closeModal() {
+    document.getElementById('modalScrim').hidden = true;
+    document.getElementById('modal').innerHTML = '';
+    modalSubmit = null;
+  }
+
+  /* ---------------------------------------------------------------- toast */
+  var toastTimer = null;
+  function toast(message) {
+    var el = document.getElementById('toast');
+    el.innerHTML = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3600);
+  }
+  function deny(policy) {
+    toast('Refused by policy <code>' + policy + '</code> — your role in this workspace is ' + role() + '.');
+  }
+
+  /* --------------------------------------------------------------- actions */
+  function switchWorkspace(id) {
+    ui.wsId = id;
+    ui.tab = 'board';
+    ui.sheetTask = null;
+    ui.composer = null;
+    var b = boardsOf(id)[0];
+    ui.boardId = b ? b.id : null;
+    save();
+    render();
+  }
+
+  function switchBoard(id) {
+    ui.boardId = id;
+    ui.composer = null;
+    save();
+    render();
+  }
+
+  function addTask(listId, title) {
+    if (!canWrite()) { deny('tasks_insert_editor_admin'); return; }
+    title = (title || '').trim();
+    if (!title) return;
+
+    var items = tasksOf(listId);
+    var task = {
+      id: uid('t'),
+      listId: listId,
+      title: title,
+      description: '',
+      priority: 'MEDIUM',
+      position: items.length ? items[items.length - 1].position + 10 : 0,
+      assigneeId: null,
+      createdBy: ME,
+      dueDate: null,
+      isCompleted: false,
+      createdAt: nowIso(),
+      updatedAt: nowIso()
+    };
+    db.tasks.push(task);
+    ui.composer = null;
+    save();
+    render();
+  }
+
+  function updateTask(taskId, patch) {
+    if (!canWrite()) { deny('tasks_update_editor_admin'); return false; }
+    var t = db.tasks.filter(function (x) { return x.id === taskId; })[0];
+    if (!t) return false;
+
+    var before = JSON.parse(JSON.stringify(t));
+
+    if (patch.listId && patch.listId !== t.listId) {
+      /* append to the target list, leaving its siblings' positions alone */
+      t.position = positionFor(patch.listId, null, taskId);
+      t.listId = patch.listId;
+    }
+
+    ['title', 'description', 'priority', 'assigneeId', 'dueDate', 'isCompleted'].forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(patch, key)) t[key] = patch[key];
+    });
+
+    t.updatedAt = nowIso();
+    logAudit('UPDATE', t, before, JSON.parse(JSON.stringify(t)));
+    save();
+    return true;
+  }
+
+  function deleteTask(taskId) {
+    if (!isAdmin()) { deny('tasks_delete_admin_only'); return; }
+    var t = db.tasks.filter(function (x) { return x.id === taskId; })[0];
+    if (!t) return;
+    var snapshot = JSON.parse(JSON.stringify(t));
+    db.tasks = db.tasks.filter(function (x) { return x.id !== taskId; });
+    logAudit('DELETE', t, snapshot, null);
+    /* sparse positions: survivors keep theirs, as they would in the database */
+    ui.sheetTask = null;
+    save();
+    render();
+  }
+
+  /* Sparse integer positions, as the schema describes: tasks sit 10 apart, so a
+     move rewrites only the moved row and uq_task_position (list_id, position)
+     still holds. Siblings are renumbered only when no integer is left between
+     two neighbours, which takes four drops into the same gap. */
+  function positionFor(listId, index, skipId) {
+    var items = tasksOf(listId).filter(function (t) { return t.id !== skipId; });
+    var at = index == null ? items.length : Math.max(0, Math.min(index, items.length));
+    var prev = at > 0 ? items[at - 1].position : null;
+    var next = at < items.length ? items[at].position : null;
+    if (prev != null && next != null && next - prev < 2) {
+      items.forEach(function (t, i) { t.position = i * 10; });
+      prev = at > 0 ? items[at - 1].position : null;
+      next = at < items.length ? items[at].position : null;
+    }
+    if (prev == null && next == null) return 0;
+    if (prev == null) return next - 10;
+    if (next == null) return prev + 10;
+    return Math.floor((prev + next) / 2);
+  }
+
+  function moveTask(taskId, listId, index) {
+    if (!canWrite()) { deny('tasks_update_editor_admin'); return; }
+    var t = db.tasks.filter(function (x) { return x.id === taskId; })[0];
+    if (!t) return;
+    if (t.listId === listId && index == null) return;
+
+    var before = JSON.parse(JSON.stringify(t));
+    t.position = positionFor(listId, index, taskId);
+    t.listId = listId;
+    t.updatedAt = nowIso();
+    logAudit('UPDATE', t, before, JSON.parse(JSON.stringify(t)));
+    save();
+    render();
+  }
+
+  function addList(name) {
+    if (!canWrite()) { deny('lists_insert_editor_admin'); return; }
+    name = (name || '').trim();
+    if (!name || !ui.boardId) return;
+    var lists = boardList(ui.boardId);
+    db.lists.push({
+      id: uid('l'),
+      boardId: ui.boardId,
+      name: name,
+      position: lists.length ? lists[lists.length - 1].position + 1 : 0
+    });
+    save();
+    render();
+  }
+
+  function deleteList(listId) {
+    if (!isAdmin()) { deny('lists_delete_admin_only'); return; }
+    /* lists → tasks cascades, so the trigger fires once per task and each one is logged */
+    tasksOf(listId).forEach(function (t) {
+      logAudit('DELETE', t, JSON.parse(JSON.stringify(t)), null);
+    });
+    db.tasks = db.tasks.filter(function (t) { return t.listId !== listId; });
+    db.lists = db.lists.filter(function (l) { return l.id !== listId; });
+    save();
+    render();
+  }
+
+  function addBoard(name, description) {
+    if (!canWrite()) { deny('boards_insert_editor_admin'); return; }
+    name = (name || '').trim();
+    if (!name) return;
+    var newBoard = { id: uid('b'), workspaceId: ui.wsId, name: name, description: description || '', createdAt: nowIso() };
+    db.boards.push(newBoard);
+    ['To do', 'In progress', 'Done'].forEach(function (n, i) {
+      db.lists.push({ id: uid('l'), boardId: newBoard.id, name: n, position: i });
+    });
+    ui.boardId = newBoard.id;
+    ui.tab = 'board';
+    save();
+    render();
+  }
+
+  function addWorkspace(name, description) {
+    name = (name || '').trim();
+    if (!name) return;
+    var w = { id: uid('w'), name: name, description: description || '', ownerId: ME, createdAt: nowIso() };
+    db.workspaces.push(w);
+    db.members.push({ id: uid('m'), workspaceId: w.id, userId: ME, role: 'ADMIN' });
+    ui.wsId = w.id;
+    ui.boardId = null;
+    ui.tab = 'board';
+    save();
+    render();
+  }
+
+  /* --------------------------------------------------------------- binding */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+
+    if (!el && e.target.classList && e.target.classList.contains('scrim')) {
+      ui.sheetTask = null;
+      render();
+      return;
+    }
+    if (!el) return;
+
+    var act = el.dataset.act;
+
+    if (act === 'switch-ws') switchWorkspace(el.dataset.ws);
+    else if (act === 'switch-board') switchBoard(el.dataset.board);
+    else if (act === 'tab') { ui.tab = el.dataset.tab; ui.sheetTask = null; render(); }
+    else if (act === 'composer') { ui.composer = el.dataset.list; render(); }
+    else if (act === 'cancel-composer') { ui.composer = null; render(); }
+    else if (act === 'new-ws') {
+      openModal({
+        title: 'New workspace',
+        sub: 'You become ADMIN of a workspace you create.',
+        fields: [
+          { name: 'name', label: 'Name', placeholder: 'Product design' },
+          { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What lives in this workspace?' }
+        ],
+        submit: 'Create workspace',
+        onSubmit: function (v) { addWorkspace(v.name, v.description); closeModal(); }
+      });
+    }
+    else if (act === 'new-board') {
+      openModal({
+        title: 'New board',
+        sub: 'Three starter lists (To do, In progress, Done) are created with it.',
+        fields: [
+          { name: 'name', label: 'Board name', placeholder: 'Roadmap' },
+          { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What is this board for?' }
+        ],
+        submit: 'Create board',
+        onSubmit: function (v) { addBoard(v.name, v.description); closeModal(); }
+      });
+    }
+    else if (act === 'new-list') {
+      openModal({
+        title: 'New list',
+        sub: 'Lists are the ordered columns inside a board.',
+        fields: [{ name: 'name', label: 'List name', placeholder: 'In review' }],
+        submit: 'Add list',
+        onSubmit: function (v) { addList(v.name); closeModal(); }
+      });
+    }
+    else if (act === 'delete-list') {
+      if (!isAdmin()) { deny('lists_delete_admin_only'); return; }
+      openModal({
+        title: 'Delete list',
+        sub: 'The list and every task inside it are removed permanently.',
+        fields: [{ name: 'confirm', label: 'Type DELETE to confirm', placeholder: 'DELETE' }],
+        submit: 'Delete list',
+        onSubmit: function (v) {
+          if (v.confirm.trim().toUpperCase() !== 'DELETE') { toast('Type DELETE exactly to confirm.'); return; }
+          deleteList(el.dataset.list); closeModal();
+        }
+      });
+    }
+    else if (act === 'close-sheet') { ui.sheetTask = null; render(); }
+    else if (act === 'close-modal') closeModal();
+    else if (act === 'delete-task') {
+      if (!isAdmin()) { deny('tasks_delete_admin_only'); return; }
+      deleteTask(el.dataset.task);
+    }
+    else if (act === 'remove-member') {
+      var m = db.members.filter(function (x) { return x.id === el.dataset.member; })[0];
+      if (!m) return;
+      var isSelf = m.userId === ME;
+      if (!isSelf && !isAdmin()) { deny('wm_delete_admin_or_self'); return; }
+      db.members = db.members.filter(function (x) { return x.id !== m.id; });
+      if (isSelf && m.workspaceId === ui.wsId) {
+        var next = mineWorkspaces()[0];
+        ui.wsId = next ? next.id : null;
+        ui.boardId = next && boardsOf(next.id)[0] ? boardsOf(next.id)[0].id : null;
+        ui.tab = 'board';
+        ui.sheetTask = null;
+        ui.composer = null;
+      }
+      save();
+      render();
+      toast(isSelf ? 'You left the workspace (<code>wm_delete_admin_or_self</code>).' : 'Member removed (<code>wm_delete_admin_or_self</code>).');
+    }
+    else if (act === 'reset') {
+      openModal({
+        title: 'Reset demo data',
+        sub: 'Clears this browser’s copy and restores the seeded workspaces, boards and tasks.',
+        fields: [{ name: 'confirm', label: 'Type RESET to confirm', placeholder: 'RESET' }],
+        submit: 'Reset',
+        onSubmit: function (v) {
+          if (v.confirm.trim().toUpperCase() !== 'RESET') { toast('Type RESET exactly to confirm.'); return; }
+          try { localStorage.removeItem(KEY); } catch (err) {}
+          load(); ui.tab = 'board'; ui.sheetTask = null; ui.composer = null;
+          closeModal(); render();
+        }
+      });
+    }
+  });
+
+  /* card click: the delegated handler above covers [data-act] only, so listen separately */
+  document.addEventListener('click', function (e) {
+    var cardEl = e.target.closest('.tcard');
+    if (!cardEl) return;
+    if (!document.getElementById('modalScrim').hidden) return;
+    ui.sheetTask = cardEl.dataset.task;
+    render();
+  });
+
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+
+    if (el.id === 'wsSelect') { switchWorkspace(el.value); return; }
+
+    if (el.matches('[data-act="role"]')) {
+      if (!isAdmin()) { deny('wm_update_admin_only'); render(); return; }
+      var m = db.members.filter(function (x) { return x.id === el.dataset.member; })[0];
+      if (m && m.userId === ME && el.value !== 'ADMIN') {
+        toast('You cannot demote the only admin of this workspace in the demo.');
+        render();
+        return;
+      }
+      if (m) { m.role = el.value; save(); render(); }
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+
+    if (form.id === 'modal' && modalSubmit) {
+      e.preventDefault();
+      var values = {};
+      new FormData(form).forEach(function (v, k) { values[k] = String(v); });
+      modalSubmit(values);
+      return;
+    }
+
+    if (!form.dataset || !form.dataset.form) return;
+    e.preventDefault();
+
+    if (form.dataset.form === 'task') {
+      addTask(form.dataset.list, form.querySelector('textarea').value);
+      return;
+    }
+
+    if (form.dataset.form === 'task-edit') {
+      /* the policy decides first: a viewer's submit must fail on RLS, not on validation */
+      if (!canWrite()) { deny('tasks_update_editor_admin'); return; }
+      var id = form.dataset.task;
+      var data = new FormData(form);
+      var patch = {
+        title: String(data.get('title') || '').trim(),
+        description: String(data.get('description') || ''),
+        priority: data.get('priority'),
+        assigneeId: data.get('assigneeId') || null,
+        dueDate: data.get('dueDate') || null,
+        isCompleted: data.get('isCompleted') === 'on'
+      };
+      var targetList = data.get('listId');
+      if (targetList) patch.listId = targetList;
+      if (!patch.title) { toast('A task needs a title.'); return; }
+      if (updateTask(id, patch)) { render(); toast('Task saved. Substantive changes are written to the audit log.'); }
+      return;
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!document.getElementById('modalScrim').hidden) { closeModal(); return; }
+    if (!document.getElementById('scrim').hidden) { ui.sheetTask = null; render(); }
+  });
+
+  /* ------------------------------------------------------------- drag/drop */
+  var dragId = null;
+
+  document.addEventListener('dragstart', function (e) {
+    var cardEl = e.target.closest('.tcard');
+    if (!cardEl || !canWrite()) return;
+    dragId = cardEl.dataset.task;
+    cardEl.classList.add('dragging');
+    if (e.dataTransfer) {
+      try { e.dataTransfer.setData('text/plain', dragId); } catch (err) {}
+      e.dataTransfer.effectAllowed = 'move';
+    }
+  });
+
+  document.addEventListener('dragend', function (e) {
+    var cardEl = e.target.closest('.tcard');
+    if (cardEl) cardEl.classList.remove('dragging');
+    document.querySelectorAll('.col.over').forEach(function (c) { c.classList.remove('over'); });
+    dragId = null;
+  });
+
+  document.addEventListener('dragover', function (e) {
+    var zone = e.target.closest('[data-drop]');
+    if (!zone || !canWrite() || !dragId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.col.over').forEach(function (c) { c.classList.remove('over'); });
+    var col = zone.closest('.col');
+    if (col) col.classList.add('over');
+  });
+
+  document.addEventListener('drop', function (e) {
+    var zone = e.target.closest('[data-drop]');
+    if (!zone || !dragId) return;
+    e.preventDefault();
+
+    var listId = zone.dataset.drop;
+    var index = null;
+
+    var targetCard = e.target.closest('.tcard');
+    if (targetCard) {
+      var siblings = tasksOf(listId).filter(function (t) { return t.id !== dragId; });
+      var at = siblings.findIndex(function (t) { return t.id === targetCard.dataset.task; });
+      if (at >= 0) index = at;
+    }
+
+    var moved = dragId;
+    dragId = null;
+    document.querySelectorAll('.col.over').forEach(function (c) { c.classList.remove('over'); });
+    moveTask(moved, listId, index);
+  });
+
+  /* ---------------------------------------------------------------- focus */
+  function after() {
+    if (ui.composer) {
+      var ta = document.querySelector('.composer textarea');
+      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }
+  }
+
+  /* ------------------------------------------------------------------ boot */
+  load();
+  render();
+
+  window.__demo = { get db() { return db; }, ui: ui };
+})();
+</script>
+</body>
+</html>
