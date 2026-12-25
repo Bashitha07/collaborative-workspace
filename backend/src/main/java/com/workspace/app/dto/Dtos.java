@@ -28,10 +28,11 @@ import java.util.UUID;
  * per request and do not share a DTO between threads.
  *
  * <p>Validation note: class-level constraints are enforced only when a
- * controller parameter is annotated with {@code @Valid}. DTOs marked
- * package-private cannot be referenced directly from another package, so
- * controllers in {@code controller} need public types or mapper methods to
- * use them.
+ * controller parameter is annotated with {@code @Valid}. DTOs still listed in
+ * this file are package-private; the types used by controllers and services
+ * ({@code WorkspaceDto}, {@code WorkspaceMemberDto},
+ * {@code CreateWorkspaceRequest}, {@code ApiErrorResponse}) live in their own
+ * public files.
  *
  * @since 1.0.0
  */
@@ -39,40 +40,6 @@ import java.util.UUID;
 // =============================================================================
 // WORKSPACE DTOs
 // =============================================================================
-
-/**
- * Outbound view of one workspace membership.
- *
- * <p>Carries the user's display name and email so the members tab can render
- * without extra calls. The role is the workspace role, not a global role.
- */
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-class WorkspaceMemberDto {
-    /** UUID of the member, same value as {@code auth.users.id}. */
-    private UUID userId;
-    /** Human-readable name from {@code public.users.display_name}. */
-    private String displayName;
-    /** Email from {@code public.users.email}. */
-    private String email;
-    /** Role of the member in this workspace: ADMIN, EDITOR or VIEWER. */
-    private WorkspaceRole role;
-    /** Time the user joined the workspace. */
-    private OffsetDateTime joinedAt;
-}
-
-/**
- * Inbound body for {@code POST /api/workspaces}.
- *
- * <p>Only the name is required. The description is optional.
- */
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor
-class CreateWorkspaceRequest {
-    /** Workspace name. Must not be blank. */
-    @NotBlank(message = "Workspace name cannot be blank")
-    private String name;
-    /** Optional description. May be {@code null} or empty. */
-    private String description;
-}
 
 // =============================================================================
 // BOARD DTOs
@@ -291,24 +258,3 @@ class InviteMemberRequest {
     private WorkspaceRole role;
 }
 
-// =============================================================================
-// ERROR RESPONSE
-// =============================================================================
-
-/**
- * Standard error body returned by REST exception handlers.
- *
- * <p>The shape matches the errors that {@code SupabaseJwtFilter} writes on
- * authentication failure, so clients can parse every error the same way.
- */
-@Getter @AllArgsConstructor
-class ApiErrorResponse {
-    /** HTTP status code, for example 404. */
-    private int status;
-    /** HTTP reason phrase, for example "Not Found". */
-    private String error;
-    /** Human-readable message that is safe to show to the user. */
-    private String message;
-    /** Time the error was produced. */
-    private OffsetDateTime timestamp;
-}

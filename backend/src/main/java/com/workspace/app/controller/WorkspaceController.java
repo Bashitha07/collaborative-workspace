@@ -1,8 +1,12 @@
 package com.workspace.app.controller;
 
+import com.workspace.app.dto.CreateWorkspaceRequest;
 import com.workspace.app.dto.WorkspaceDto;
+import com.workspace.app.service.WorkspaceService;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -15,11 +19,13 @@ import java.util.UUID;
  *
  * <p>Architectural responsibility: expose the {@code /api/workspaces} HTTP
  * routes and translate the validated caller identity into a service call.
- * The controller owns no business rules and no persistence logic. Row-level
- * access control is enforced in three places: these routes require an
- * authenticated caller (see {@code SecurityConfig}), the service layer checks
- * the caller's workspace role, and PostgreSQL Row-Level Security policies
- * filter the rows that the API can read or change.
+ * The controller owns no business rules and no persistence logic.
+ * {@link WorkspaceService} holds the rules, and {@code GlobalExceptionHandler}
+ * turns its exceptions into JSON error responses. Row-level access control is
+ * enforced in three places: these routes require an authenticated caller (see
+ * {@code SecurityConfig}), the service layer checks membership, and
+ * PostgreSQL Row-Level Security policies filter the rows that the API can
+ * read or change.
  *
  * <p>Dependencies: the authenticated user's UUID arrives through
  * {@code @AuthenticationPrincipal}. Spring fills it from the
@@ -32,10 +38,6 @@ import java.util.UUID;
  * (the logger is thread-safe and {@code static final}), so concurrent
  * requests cannot share state.
  *
- * <p>Status: the handlers below are skeletons. They define the routes and the
- * response types, but they return empty bodies. A service layer must be
- * added and called before the API returns real data.
- *
  * @since 1.0.0
  */
 @RestController
@@ -43,6 +45,18 @@ import java.util.UUID;
 public class WorkspaceController {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceController.class);
+
+    private final WorkspaceService workspaceService;
+
+    /**
+     * Constructor injection of the workspace service.
+     *
+     * @param workspaceService the service that holds the workspace rules;
+     *                         must not be {@code null}.
+     */
+    public WorkspaceController(WorkspaceService workspaceService) {
+        this.workspaceService = workspaceService;
+    }
 
     /**
      * Lists every workspace the authenticated user belongs to.
@@ -63,16 +77,16 @@ public class WorkspaceController {
             @AuthenticationPrincipal UUID userId
     ) {
         log.debug("Fetching workspaces for user {}", userId);
-        // Service layer call goes here — returning stub for structure clarity
-        return ResponseEntity.ok(List.of());
+        return ResponseEntity.ok(workspaceService.listForUser(userId));
     }
 
     /**
      * Returns one workspace by its identifier.
      *
-     * <p>Business intent: loads workspace details for the settings screen.
-     * The caller must be a member of the workspace; a non-member gets no row
-     * from the RLS policy, which the service layer maps to {@code 404}.
+     * <p>Business intent: loads workspace details and its members for the
+     * settings screen. The caller must be a member of the workspace; a
+     * non-member gets {@code 404 Not Found}, the same answer as a missing
+     * workspace, so the API does not reveal which IDs exist.
      *
      * @param id     UUID of the requested workspace, taken from the path
      *               segment {@code /{id}}. Must be a valid UUID or Spring
@@ -87,31 +101,31 @@ public class WorkspaceController {
             @AuthenticationPrincipal UUID userId
     ) {
         log.debug("User {} fetching workspace {}", userId, id);
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok(workspaceService.getForUser(id, userId));
     }
 
     /**
      * Creates a new workspace and makes the caller its owner and first admin.
      *
      * <p>Business intent: starts a new team space. The write is atomic: the
-     * workspace row and the {@code ADMIN} membership row must be created in
-     * one transaction so a workspace is never left without an admin.
+     * workspace row and the {@code ADMIN} membership row are created in one
+     * transaction so a workspace is never left without an admin. Bean
+     * Validation rejects a blank or long name with {@code 400 Bad Request}
+     * before the service runs.
      *
-     * @param name   name of the new workspace, taken from the request body.
-     *               Must not be blank and must not exceed the database column
-     *               length. Validation is currently not applied to this
-     *               parameter, so the service layer must reject blank or
-     *               oversized names with {@code 400 Bad Request}.
-     * @param userId UUID of the authenticated caller, who becomes the owner
-     *               and the first {@code ADMIN} member.
+     * @param request JSON body with {@code name} (required) and
+     *                {@code description} (optional), validated by {@code @Valid}.
+     * @param userId  UUID of the authenticated caller, who becomes the owner
+     *                and the first {@code ADMIN} member.
      * @return {@code 201 Created} with the new workspace in the body.
      */
     @PostMapping
     public ResponseEntity<WorkspaceDto> createWorkspace(
-            @RequestBody String name,
+            @Valid @RequestBody CreateWorkspaceRequest request,
             @AuthenticationPrincipal UUID userId
     ) {
-        log.debug("User {} creating workspace '{}'", userId, name);
-        return ResponseEntity.status(201).build();
+        log.debug("User {} creating workspace '{}'", userId, request.getName());
+        WorkspaceDto created = workspaceService.create(userId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 }

@@ -76,29 +76,29 @@ async function authenticatedFetch(path, options = {}) {
 export const workspaceApi = {
   /** Fetch all workspaces the current user is a member of */
   getAll: () =>
-    authenticatedFetch('/api/workspaces'),
+    authenticatedFetch('/workspaces'),
 
   /** Fetch a single workspace by ID */
   getById: (id) =>
-    authenticatedFetch(`/api/workspaces/${id}`),
+    authenticatedFetch(`/workspaces/${id}`),
 
   /** Create a new workspace */
   create: (name, description) =>
-    authenticatedFetch('/api/workspaces', {
+    authenticatedFetch('/workspaces', {
       method: 'POST',
       body: JSON.stringify({ name, description }),
     }),
 
   /** Rename or update workspace metadata */
   update: (id, patch) =>
-    authenticatedFetch(`/api/workspaces/${id}`, {
+    authenticatedFetch(`/workspaces/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
 
   /** Permanently delete a workspace (ADMIN only) */
   delete: (id) =>
-    authenticatedFetch(`/api/workspaces/${id}`, { method: 'DELETE' }),
+    authenticatedFetch(`/workspaces/${id}`, { method: 'DELETE' }),
 };
 
 // =============================================================================
@@ -107,13 +107,13 @@ export const workspaceApi = {
 
 export const boardApi = {
   getAllForWorkspace: (workspaceId) =>
-    authenticatedFetch(`/api/workspaces/${workspaceId}/boards`),
+    authenticatedFetch(`/workspaces/${workspaceId}/boards`),
 
   getById: (boardId) =>
-    authenticatedFetch(`/api/boards/${boardId}`),
+    authenticatedFetch(`/boards/${boardId}`),
 
   create: (workspaceId, name, description) =>
-    authenticatedFetch('/api/boards', {
+    authenticatedFetch('/boards', {
       method: 'POST',
       body: JSON.stringify({ workspaceId, name, description }),
     }),
@@ -126,23 +126,23 @@ export const boardApi = {
 export const taskApi = {
   /** Fetch all tasks in a list, ordered by position */
   getAllForList: (listId) =>
-    authenticatedFetch(`/api/lists/${listId}/tasks`),
+    authenticatedFetch(`/lists/${listId}/tasks`),
 
   /** Update task fields (title, priority, assignee, etc.) */
   update: (taskId, patch) =>
-    authenticatedFetch(`/api/tasks/${taskId}`, {
+    authenticatedFetch(`/tasks/${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
 
   /** Move a task to a different list or position (drag-and-drop) */
   move: (taskId, targetListId, newPosition) =>
-    authenticatedFetch(`/api/tasks/${taskId}/move`, {
+    authenticatedFetch(`/tasks/${taskId}/move`, {
       method: 'POST',
       body: JSON.stringify({ targetListId, newPosition }),
     }),
 
   /** Delete a task (ADMIN only) */
   delete: (taskId) =>
-    authenticatedFetch(`/api/tasks/${taskId}`, { method: 'DELETE' }),
+    authenticatedFetch(`/tasks/${taskId}`, { method: 'DELETE' }),
 };
