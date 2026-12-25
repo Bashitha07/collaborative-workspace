@@ -32,6 +32,13 @@ import java.util.UUID;
  * incoming HTTP request exactly once (via {@link OncePerRequestFilter}) and
  * validates the Supabase-issued JWT in the Authorization header.
  *
+ * <p>Architectural responsibility: this is the authentication boundary of the
+ * API. It is the only place that reads the raw token. On success it stores the
+ * caller's UUID in the {@link SecurityContextHolder}, so controllers receive
+ * it through {@code @AuthenticationPrincipal} and never parse tokens. On
+ * failure it writes a JSON error and stops the request before it reaches any
+ * controller or database query.
+ *
  * <p>Flow per request:
  * <ol>
  *   <li>Extract the raw Bearer token from the {@code Authorization} header.</li>
@@ -46,7 +53,16 @@ import java.util.UUID;
  * <p>If any step fails (missing token, expired token, invalid signature) the
  * filter writes an appropriate HTTP error response and does NOT call the rest
  * of the filter chain — preventing unauthenticated requests from reaching
- * controller logic.
+ * controller logic. A request with no {@code Authorization} header is passed
+ * down the chain; Spring Security then rejects it with {@code 401} on every
+ * protected route.
+ *
+ * <p>Thread safety: the filter is a singleton, but it keeps no per-request
+ * state in instance fields. The signing key is immutable and thread-safe. The
+ * {@link SecurityContextHolder} is thread-local, so concurrent requests never
+ * see each other's identity.
+ *
+ * @since 1.0.0
  */
 @Component
 public class SupabaseJwtFilter extends OncePerRequestFilter {
@@ -68,9 +84,15 @@ public class SupabaseJwtFilter extends OncePerRequestFilter {
      * the {@code SUPABASE_JWT_SECRET} environment variable.
      *
      * <p>We build the HMAC key once here rather than on every request to
-     * avoid repeated base64 decoding overhead.
+     * avoid repeated key-setup overhead.
      *
      * @param jwtSecret the raw UTF-8 secret from the Supabase dashboard
+     *                  (Project Settings → API → JWT Secret). Must not be
+     *                  {@code null} and must be at least 32 bytes long for
+     *                  HS256.
+     * @throws io.jsonwebtoken.security.WeakKeyException if the secret is
+     *         shorter than 32 bytes, because HS256 requires a 256-bit key.
+     *         The context fails to start in that case.
      */
     public SupabaseJwtFilter(@Value("${supabase.jwt.secret}") String jwtSecret) {
         // Supabase issues the secret as a plain UTF-8 string (not base64).
@@ -81,9 +103,22 @@ public class SupabaseJwtFilter extends OncePerRequestFilter {
     /**
      * Core filter logic executed once per HTTP request.
      *
-     * @param request     the incoming servlet request
-     * @param response    the outgoing servlet response
-     * @param filterChain the remaining filter chain to invoke on success
+     * <p>Business intent: prove that the caller is a real Supabase user and
+     * tell the rest of the request who that user is. The raw token is never
+     * logged and never forwarded to controllers.
+     *
+     * @param request     the incoming servlet request; must not be
+     *                    {@code null}. Read for the {@code Authorization}
+     *                    header and, for audit details, its remote address,
+     *                    method and URI.
+     * @param response    the outgoing servlet response; must not be
+     *                    {@code null}. Written only on authentication failure.
+     * @param filterChain the remaining filter chain to invoke on success;
+     *                    must not be {@code null}.
+     * @throws ServletException if a later filter in the chain throws it.
+     * @throws IOException if reading the request or writing the error body
+     *                     fails, for example when the client closes the
+     *                     connection early.
      */
     @Override
     protected void doFilterInternal(
@@ -202,9 +237,19 @@ public class SupabaseJwtFilter extends OncePerRequestFilter {
      * Called on any JWT validation failure to short-circuit the request
      * before it reaches controller logic.
      *
-     * @param response the HTTP response to write to
-     * @param status   the HTTP status code to set
-     * @param message  the human-readable error description
+     * <p>The body has the same shape as the REST {@code ApiErrorResponse}
+     * DTO: {@code status}, {@code error} and {@code message}. The message is
+     * fixed text and never echoes the token or a stack trace.
+     *
+     * @param response the HTTP response to write to; must not be {@code null}.
+     * @param status   the HTTP status code to set; must not be {@code null}.
+     *                 Callers pass {@code 401 Unauthorized}.
+     * @param message  the human-readable error description. Must be plain
+     *                 text without double quotes, because it is inserted into
+     *                 a JSON string without escaping.
+     * @throws IOException if the response writer cannot be obtained or the
+     *                     write fails, for example when the client has
+     *                     already closed the connection.
      */
     private void sendError(
             HttpServletResponse response,

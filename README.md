@@ -208,6 +208,32 @@ Browser                  Supabase Auth          Java API             PostgreSQL
 3. In the browser console, you should see the JWT token printed from `supabaseClient.js`.
 4. Click **"Test Authenticated Endpoint"** or navigate to a protected route to verify that the Spring Boot backend receives and validates the token.
 
+## 🧩 Usage Guide
+
+`WorkspaceController` exposes the `/api/workspaces` routes that list, read and
+create workspaces for the signed-in Supabase user. Use it from a browser or
+server that holds a valid Supabase access token; the caller's UUID comes from
+the token, so the client never sends it in the body.
+
+The handlers are currently skeletons: they return `200` or `201` with an
+empty body until a service layer is wired in.
+
+```js
+// 1. Get the Supabase access token for the signed-in user.
+const { data: { session } } = await supabase.auth.getSession();
+
+// 2. Call the Java API. The JWT filter checks the token and sets the user id.
+const response = await fetch('http://localhost:8080/api/workspaces', {
+  headers: { Authorization: `Bearer ${session.access_token}` },
+});
+
+if (!response.ok) throw new Error(`API error ${response.status}`);
+const workspaces = await response.json(); // WorkspaceDto[]
+```
+
+Start the API with `mvn spring-boot:run` in `backend/`, then open the React app
+at `http://localhost:3000`.
+
 ## 📚 API Endpoints
 
 All endpoints require an `Authorization: Bearer <jwt>` header.
@@ -310,6 +336,51 @@ npm test
 - Users can only view/edit boards/lists/tasks in workspaces they're members of.
 - Editors and Admins can modify content; Viewers are read-only.
 - Policies are enforced at the PostgreSQL engine layer — no bypassing via SQL.
+
+## 🗄️ Database Integration Checklist (Supabase)
+
+Run these steps in your Supabase project. Do them in order.
+
+- [ ] Create a Supabase project and open **Project Settings → API**. Copy the
+      Project URL, the `anon` key and the JWT Secret.
+- [ ] In **SQL Editor**, run the files in this order:
+      `001_initial_schema.sql`, `002_rls_policies.sql`,
+      `003_audit_trigger.sql`. On a database that already ran these three
+      files, also run `004_audit_log_workspace.sql`. It is safe to run again.
+- [ ] Create the auth user trigger. `001` defines
+      `public.handle_new_user()`, but Supabase must attach it to
+      `auth.users`:
+      ```sql
+      CREATE TRIGGER on_auth_user_created
+        AFTER INSERT ON auth.users
+        FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+      ```
+      Without this trigger, new sign-ups have no row in `public.users` and
+      cannot own workspaces.
+- [ ] Check the schema matches the Java entities. `ddl-auto=validate` fails
+      at startup if a table, column or enum is missing:
+      `users`, `workspaces`, `workspace_members`, `boards`, `lists`,
+      `tasks`, `audit_logs`; enums `workspace_role` (ADMIN, EDITOR, VIEWER)
+      and `task_priority` (LOW, MEDIUM, HIGH, CRITICAL).
+- [ ] Check that Row-Level Security is on for `workspaces`,
+      `workspace_members`, `boards`, `lists`, `tasks` and `audit_logs`
+      (Table Editor → each table → RLS enabled).
+- [ ] In **Authentication → URL Configuration**, set the Site URL to
+      `http://localhost:3000` and add it to the Redirect URLs for local
+      development. Use `npm run dev` on port 3000.
+- [ ] Put the real values in the backend environment: `DB_URL` (session
+      pooler, port 5432), `DB_USERNAME`, `DB_PASSWORD`,
+      `SUPABASE_JWT_SECRET` (plain secret, not base64) and
+      `CORS_ALLOWED_ORIGINS`.
+- [ ] Start the API with `mvn spring-boot:run`. A clean start proves the
+      connection, the schema validation and the JWT filter key are correct.
+- [ ] Sign up in the React app. Check **Authentication → Users** for the new
+      user and **Table Editor → users** for the matching profile row.
+- [ ] Open a task, change a field, then check **Table Editor → audit_logs**.
+      A new row must appear with `action = 'UPDATE'` and a filled
+      `workspace_id`. A task delete must add an `action = 'DELETE'` row.
+- [ ] Never put the `service_role` key in the frontend or in the repo. The
+      React app uses the `anon` key only.
 
 ## 🤝 Contributing
 

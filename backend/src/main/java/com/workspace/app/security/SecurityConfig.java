@@ -19,14 +19,21 @@ import java.util.List;
 /**
  * SecurityConfig — central Spring Security configuration.
  *
- * <p>Responsibilities:
- * <ul>
- *   <li>Disable CSRF (stateless JWT architecture has no session cookies to protect).</li>
- *   <li>Enforce STATELESS session management so Spring never creates an HttpSession.</li>
- *   <li>Define the URL authorization rules (public vs. protected routes).</li>
- *   <li>Register {@link SupabaseJwtFilter} before Spring's default username/password filter.</li>
- *   <li>Configure CORS to allow the React frontend's origin.</li>
- * </ul>
+ * <p>Architectural responsibility: define the HTTP security chain for the
+ * whole API. It decides which routes are public, forces stateless sessions,
+ * registers the JWT filter before Spring's username/password filter, enables
+ * {@code @PreAuthorize} on controller and service methods, and applies the
+ * CORS policy for the React frontend.
+ *
+ * <p>Dependencies: {@link SupabaseJwtFilter} is injected by constructor. The
+ * allowed origins come from {@code app.cors.allowed-origins}, which resolves
+ * from the environment variable {@code CORS_ALLOWED_ORIGINS}.
+ *
+ * <p>Thread safety: this class holds only immutable configuration values that
+ * Spring sets before the context starts serving requests. The filter chain
+ * and CORS source are safe to share across all request threads.
+ *
+ * @since 1.0.0
  */
 @Configuration
 @EnableWebSecurity
@@ -38,10 +45,29 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins:http://localhost:3000}")
     private String allowedOrigins;
 
+    /**
+     * Constructor injection of the JWT filter.
+     *
+     * @param jwtFilter the filter that validates Supabase tokens; must not be
+     *                  {@code null}.
+     */
     public SecurityConfig(SupabaseJwtFilter jwtFilter) {
         this.jwtFilter = jwtFilter;
     }
 
+    /**
+     * Builds the stateless HTTP security filter chain.
+     *
+     * <p>Order of the rules matters: the first matching rule wins. Only
+     * {@code /actuator/health} and {@code /api/public/**} are public; every
+     * other route requires a valid JWT.
+     *
+     * @param http the security builder supplied by Spring; must not be
+     *             {@code null}.
+     * @return the built filter chain, which Spring registers for all requests.
+     * @throws Exception if the chain cannot be built, for example when a
+     *                   filter or CORS source is invalid.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -94,6 +120,12 @@ public class SecurityConfig {
     /**
      * CORS configuration allowing the React dev server (and production domain)
      * to make credentialed cross-origin requests to the API.
+     *
+     * <p>Only requests to {@code /api/**} get CORS headers. Origins come from
+     * {@code app.cors.allowed-origins} as a comma-separated list; do not use
+     * {@code *} together with {@code allowCredentials(true)}.
+     *
+     * @return a CORS source bound to the {@code /api/**} path pattern.
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
