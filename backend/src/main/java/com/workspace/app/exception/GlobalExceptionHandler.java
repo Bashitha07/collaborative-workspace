@@ -31,14 +31,25 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
-     * Maps a missing workspace or a non-member caller to {@code 404}.
+     * Maps a missing resource or a non-member caller to {@code 404}.
      *
      * @param ex the exception raised by the service layer.
      * @return {@code 404 Not Found} with the exception message.
      */
-    @ExceptionHandler(WorkspaceNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleNotFound(WorkspaceNotFoundException ex) {
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    /**
+     * Maps a role that is not allowed to do the action to {@code 403}.
+     *
+     * @param ex the exception raised by the service layer.
+     * @return {@code 403 Forbidden} with the exception message.
+     */
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     /**

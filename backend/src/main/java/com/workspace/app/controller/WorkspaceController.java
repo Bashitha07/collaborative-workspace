@@ -1,6 +1,7 @@
 package com.workspace.app.controller;
 
 import com.workspace.app.dto.CreateWorkspaceRequest;
+import com.workspace.app.dto.UpdateWorkspaceRequest;
 import com.workspace.app.dto.WorkspaceDto;
 import com.workspace.app.service.WorkspaceService;
 import jakarta.validation.Valid;
@@ -127,5 +128,48 @@ public class WorkspaceController {
         log.debug("User {} creating workspace '{}'", userId, request.getName());
         WorkspaceDto created = workspaceService.create(userId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /**
+     * Updates the name or the description of a workspace.
+     *
+     * <p>A field that is not sent stays unchanged. An empty description
+     * clears the description. The caller must be an {@code EDITOR} or
+     * {@code ADMIN} of the workspace; a {@code VIEWER} gets {@code 403}.
+     *
+     * @param id      UUID of the workspace from the path.
+     * @param request partial update body, validated by {@code @Valid}.
+     * @param userId  UUID of the authenticated caller from the JWT.
+     * @return {@code 200 OK} with the updated workspace, or {@code 404} when
+     *         the workspace is missing or the caller is not a member.
+     */
+    @PatchMapping("/{id}")
+    public ResponseEntity<WorkspaceDto> updateWorkspace(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateWorkspaceRequest request,
+            @AuthenticationPrincipal UUID userId
+    ) {
+        log.debug("User {} updating workspace {}", userId, id);
+        return ResponseEntity.ok(workspaceService.update(userId, id, request));
+    }
+
+    /**
+     * Deletes a workspace and all its content. Only an {@code ADMIN} may
+     * delete.
+     *
+     * @param id     UUID of the workspace from the path.
+     * @param userId UUID of the authenticated caller from the JWT.
+     * @return {@code 204 No Content} on success, {@code 403} for a lower role,
+     *         or {@code 404} when the workspace is missing or the caller is
+     *         not a member.
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteWorkspace(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId
+    ) {
+        log.debug("User {} deleting workspace {}", userId, id);
+        workspaceService.delete(userId, id);
+        return ResponseEntity.noContent().build();
     }
 }

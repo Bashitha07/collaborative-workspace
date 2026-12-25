@@ -10,7 +10,7 @@ package com.workspace.app.exception;
  *
  * @since 1.0.0
  */
-public class WorkspaceNotFoundException extends RuntimeException {
+public class WorkspaceNotFoundException extends ResourceNotFoundException {
 
     /**
      * Creates the exception with a client-safe message.

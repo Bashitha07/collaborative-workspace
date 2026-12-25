@@ -1,6 +1,7 @@
 package com.workspace.app.service;
 
 import com.workspace.app.dto.CreateWorkspaceRequest;
+import com.workspace.app.dto.UpdateWorkspaceRequest;
 import com.workspace.app.dto.WorkspaceDto;
 import com.workspace.app.dto.WorkspaceMemberDto;
 import com.workspace.app.exception.WorkspaceNotFoundException;
@@ -56,22 +57,26 @@ public class WorkspaceService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository memberRepository;
     private final UserRepository userRepository;
+    private final WorkspaceAccess access;
 
     /**
-     * Constructor injection of the repositories used by this service.
+     * Constructor injection of the dependencies used by this service.
      *
      * @param workspaceRepository reads and writes {@code public.workspaces}.
      * @param memberRepository    reads and writes {@code public.workspace_members}.
      * @param userRepository      reads profile rows to fill member names and emails.
+     * @param access              membership and role checks.
      */
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository memberRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            WorkspaceAccess access
     ) {
         this.workspaceRepository = workspaceRepository;
         this.memberRepository = memberRepository;
         this.userRepository = userRepository;
+        this.access = access;
     }
 
     /**
@@ -165,6 +170,75 @@ public class WorkspaceService {
 
         log.info("User {} created workspace {}", userId, saved.getId());
         return toDto(saved, List.of(savedMembership));
+    }
+
+    /**
+     * Updates the name or the description of a workspace.
+     *
+     * <p>A {@code null} field keeps the current value. An empty description
+     * clears the description. The caller must be an {@code EDITOR} or
+     * {@code ADMIN} of the workspace.
+     *
+     * @param userId      UUID of the authenticated caller; must not be {@code null}.
+     * @param workspaceId UUID of the workspace; must not be {@code null}.
+     * @param request     partial update body; must not be {@code null}.
+     * @return the updated workspace with its members.
+     * @throws WorkspaceNotFoundException when the workspace is missing or the
+     *                                    caller is not a member.
+     * @throws com.workspace.app.exception.ForbiddenException when the caller
+     *                                    is a {@code VIEWER}.
+     * @throws IllegalArgumentException   when a field value is not valid.
+     */
+    @Transactional
+    public WorkspaceDto update(UUID userId, UUID workspaceId, UpdateWorkspaceRequest request) {
+        access.requireWrite(workspaceId, userId);
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new WorkspaceNotFoundException("Workspace not found."));
+
+        if (request.getName() != null) {
+            String name = request.getName().trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("Workspace name cannot be blank.");
+            }
+            if (name.length() > MAX_NAME_LENGTH) {
+                throw new IllegalArgumentException(
+                        "Workspace name cannot exceed " + MAX_NAME_LENGTH + " characters.");
+            }
+            workspace.setName(name);
+        }
+        if (request.getDescription() != null) {
+            String description = request.getDescription().trim();
+            if (description.length() > MAX_DESCRIPTION_LENGTH) {
+                throw new IllegalArgumentException(
+                        "Workspace description cannot exceed " + MAX_DESCRIPTION_LENGTH + " characters.");
+            }
+            workspace.setDescription(description.isEmpty() ? null : description);
+        }
+
+        Workspace saved = workspaceRepository.save(workspace);
+        log.info("User {} updated workspace {}", userId, workspaceId);
+        return toDto(saved, memberRepository.findAllByWorkspaceId(workspaceId));
+    }
+
+    /**
+     * Deletes a workspace and all its content. Only workspace admins may
+     * delete. The database cascades the delete to members, boards, lists and
+     * tasks.
+     *
+     * @param userId      UUID of the authenticated caller; must not be {@code null}.
+     * @param workspaceId UUID of the workspace; must not be {@code null}.
+     * @throws WorkspaceNotFoundException when the workspace is missing or the
+     *                                    caller is not a member.
+     * @throws com.workspace.app.exception.ForbiddenException when the caller
+     *                                    is not an {@code ADMIN}.
+     */
+    @Transactional
+    public void delete(UUID userId, UUID workspaceId) {
+        access.requireAdmin(workspaceId, userId);
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new WorkspaceNotFoundException("Workspace not found."));
+        workspaceRepository.delete(workspace);
+        log.info("User {} deleted workspace {}", userId, workspaceId);
     }
 
     /**
